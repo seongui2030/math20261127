@@ -1,3 +1,29 @@
+$readme = @'
+---
+title: Math AI Tutor
+emoji: 🧮
+colorFrom: indigo
+colorTo: blue
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
+# 수학 AI 튜터
+
+학교 점심시간(15분)에 쓰는 수학 문제 풀이 도우미입니다.
+구글 로그인 → 단원 → 난이도(하/중/상) → 채점·해설, 틀린 문제 다시 풀기, 학생 달력, 교사·관리자 대시보드.
+
+- 학습 엔진(문제 선택·난이도 이동·채점)은 LLM 과 분리된 규칙 기반입니다.
+- 학생 개인정보(명단·풀이 기록)는 이 저장소에 없습니다. Supabase(PostgreSQL, RLS)에만 저장됩니다.
+- 설치·배포 방법은 DEPLOY.md 를 보세요.
+'@
+[System.IO.File]::WriteAllText("$PWD\README.md", $readme, (New-Object System.Text.UTF8Encoding $false))
+Get-Content README.md -TotalCount 4
+git add README.md
+git commit -m "README: Hugging Face Space 설정"
+git push origin main
+
 # 준비물_설치: git bash, VSCode, Claude 설치하기, AI HUB api-key, git repo, Claude key
 
 # 준비물_데이터: Ebsi_년간4회 모의고사
