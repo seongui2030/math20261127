@@ -1,0 +1,475 @@
+{
+ "_설명": "한글 수식 글꼴(HyhwpEQ, HancomEQN)의 전용 코드(U+E000~U+F8FF) -> LaTeX. 2022_09 등 28개 고1 문제지의 내장 글꼴 글리프를 그려 화면과 대조해 만듦. 구조 기호(struct)는 2단계에서 좌표로 처리.",
+ "pua": {
+  "E000": {
+   "latex": "A",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E001": {
+   "latex": "B",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E002": {
+   "latex": "C",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E003": {
+   "latex": "D",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E004": {
+   "latex": "E",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E005": {
+   "latex": "F",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E006": {
+   "latex": "G",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E007": {
+   "latex": "H",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E008": {
+   "latex": "I",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E009": {
+   "latex": "J",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E00A": {
+   "latex": "K",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E00B": {
+   "latex": "L",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E00C": {
+   "latex": "M",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E00D": {
+   "latex": "N",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E00E": {
+   "latex": "O",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E00F": {
+   "latex": "P",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E010": {
+   "latex": "Q",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E011": {
+   "latex": "R",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E012": {
+   "latex": "S",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E013": {
+   "latex": "T",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E014": {
+   "latex": "U",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E015": {
+   "latex": "V",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E016": {
+   "latex": "W",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E017": {
+   "latex": "X",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E018": {
+   "latex": "Y",
+   "kind": "letter",
+   "note": "대문자(글리프로 확인한 A~Y)"
+  },
+  "E0E5": {
+   "latex": "a",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0E6": {
+   "latex": "b",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0E7": {
+   "latex": "c",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0E8": {
+   "latex": "d",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0E9": {
+   "latex": "e",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0EA": {
+   "latex": "f",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0EB": {
+   "latex": "g",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0EC": {
+   "latex": "h",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0ED": {
+   "latex": "i",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0EE": {
+   "latex": "j",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0EF": {
+   "latex": "k",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F0": {
+   "latex": "l",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F1": {
+   "latex": "m",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F2": {
+   "latex": "n",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F3": {
+   "latex": "o",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F4": {
+   "latex": "p",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F5": {
+   "latex": "q",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F6": {
+   "latex": "r",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F7": {
+   "latex": "s",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F8": {
+   "latex": "t",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0F9": {
+   "latex": "u",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0FA": {
+   "latex": "v",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0FB": {
+   "latex": "w",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0FC": {
+   "latex": "x",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0FD": {
+   "latex": "y",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E0FE": {
+   "latex": "z",
+   "kind": "letter",
+   "note": "소문자 (a~z 순서, 확인한 것만)"
+  },
+  "E034": {
+   "latex": "1",
+   "kind": "digit"
+  },
+  "E035": {
+   "latex": "2",
+   "kind": "digit"
+  },
+  "E036": {
+   "latex": "3",
+   "kind": "digit"
+  },
+  "E037": {
+   "latex": "4",
+   "kind": "digit"
+  },
+  "E038": {
+   "latex": "5",
+   "kind": "digit"
+  },
+  "E039": {
+   "latex": "6",
+   "kind": "digit"
+  },
+  "E03A": {
+   "latex": "7",
+   "kind": "digit"
+  },
+  "E03B": {
+   "latex": "8",
+   "kind": "digit"
+  },
+  "E03C": {
+   "latex": "9",
+   "kind": "digit"
+  },
+  "E03D": {
+   "latex": "0",
+   "kind": "digit"
+  },
+  "E042": {
+   "latex": "\\%",
+   "kind": "symbol"
+  },
+  "E044": {
+   "latex": "(",
+   "kind": "bracket"
+  },
+  "E045": {
+   "latex": ")",
+   "kind": "bracket"
+  },
+  "E046": {
+   "latex": "-",
+   "kind": "operator",
+   "note": "빼기(−)"
+  },
+  "E047": {
+   "latex": "=",
+   "kind": "operator"
+  },
+  "E048": {
+   "latex": "+",
+   "kind": "operator"
+  },
+  "E04B": {
+   "latex": "\\{",
+   "kind": "bracket"
+  },
+  "E04C": {
+   "latex": "\\}",
+   "kind": "bracket"
+  },
+  "E04D": {
+   "latex": "|",
+   "kind": "bar",
+   "note": "절댓값·조건제시법의 세로선·줄기와 잎 구분선(문맥으로 구분)"
+  },
+  "E04F": {
+   "latex": ":",
+   "kind": "symbol",
+   "note": "비 또는 콜론"
+  },
+  "E052": {
+   "latex": ",",
+   "kind": "symbol"
+  },
+  "E053": {
+   "latex": ".",
+   "kind": "symbol",
+   "note": "소수점"
+  },
+  "E055": {
+   "latex": "<",
+   "kind": "operator"
+  },
+  "E056": {
+   "latex": ">",
+   "kind": "operator"
+  },
+  "E05C": {
+   "latex": "\\sqrt",
+   "kind": "struct",
+   "note": "근호 기호. 뒤따르는 식을 묶는 것은 2단계(좌표)에서 처리"
+  },
+  "E05F": {
+   "latex": "\\dot",
+   "kind": "struct",
+   "note": "순환소수 점(숫자 위). 2단계에서 앞/뒤 숫자에 붙임"
+  },
+  "E065": {
+   "latex": "\\frown",
+   "kind": "struct",
+   "note": "호 기호(AB 위). 2단계에서 문자에 붙임"
+  },
+  "E06D": {
+   "latex": "BAR",
+   "kind": "struct",
+   "note": "가로선: 분수선·선분 위 줄(overline)·근호 윗줄. 2단계에서 좌표로 구분"
+  },
+  "E078": {
+   "latex": "BRACE1",
+   "kind": "struct",
+   "note": "큰 중괄호 조각(위). 연립방정식·구간별 함수"
+  },
+  "E079": {
+   "latex": "BRACE2",
+   "kind": "struct",
+   "note": "큰 중괄호 조각(가운데)"
+  },
+  "E07A": {
+   "latex": "BRACE3",
+   "kind": "struct",
+   "note": "큰 중괄호 조각(아래)"
+  },
+  "E07B": {
+   "latex": "BRACE4",
+   "kind": "struct",
+   "note": "큰 중괄호 조각(이어 붙이는 세로선)"
+  },
+  "E09D": {
+   "latex": "\\alpha",
+   "kind": "greek"
+  },
+  "E09E": {
+   "latex": "\\beta",
+   "kind": "greek"
+  },
+  "E09F": {
+   "latex": "\\gamma",
+   "kind": "greek"
+  },
+  "E0A0": {
+   "latex": "\\delta",
+   "kind": "greek"
+  },
+  "E0AC": {
+   "latex": "\\pi",
+   "kind": "greek"
+  },
+  "E0B4": {
+   "latex": "\\omega",
+   "kind": "greek"
+  },
+  "E0C8": {
+   "latex": "^{\\circ}",
+   "kind": "symbol",
+   "note": "도(°)"
+  },
+  "E101": {
+   "latex": "|",
+   "kind": "bar",
+   "note": "큰 세로선(절댓값·조건제시법)"
+  },
+  "F000": {
+   "latex": "\\parallel",
+   "kind": "symbol",
+   "note": "평행(∥). Haansoft Batang 글꼴"
+  }
+ },
+ "unicode": {
+  "≤": "\\le",
+  "≥": "\\ge",
+  "≠": "\\ne",
+  "×": "\\times",
+  "÷": "\\div",
+  "±": "\\pm",
+  "∠": "\\angle",
+  "°": "^{\\circ}",
+  "℃": "^{\\circ}\\mathrm{C}",
+  "′": "'",
+  "∩": "\\cap",
+  "∪": "\\cup",
+  "⋯": "\\cdots",
+  "…": "\\cdots",
+  "⋮": "\\vdots",
+  "∘": "\\circ",
+  "∙": "\\cdot",
+  "⦁": "\\cdot",
+  "→": "\\to",
+  "↑": "\\uparrow",
+  "↓": "\\downarrow",
+  "⊂": "\\subset",
+  "∆": "\\triangle",
+  "∼": "\\sim",
+  "∊": "\\in",
+  "∈": "\\in",
+  "∅": "\\emptyset",
+  "∣": "|",
+  "ⅰ": "(i)",
+  "ⅱ": "(ii)",
+  "ⅲ": "(iii)",
+  "Ⅰ": "(I)",
+  "Ⅱ": "(II)",
+  "Ⅲ": "(III)"
+ }
+}
