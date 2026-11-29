@@ -1,0 +1,19 @@
+samples_aihub/
+load_failed.jsonl
+reports_aihub/**
+# 학생 개인정보·원본 데이터·비밀값은 절대 올리지 않습니다
+data/
+*.csv
+!configs/*.csv
+.env
+.env.*
+*.key
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+venv/
+.vscode/
+.idea/
+*.jsonl
+reports_aihub/

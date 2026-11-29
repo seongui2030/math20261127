@@ -1,0 +1,10 @@
+data/
+tests/
+scripts/
+pilot/
+pages/
+brand/
+.git/
+__pycache__/
+*.pyc
+.venv/

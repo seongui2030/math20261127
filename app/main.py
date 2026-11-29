@@ -1,0 +1,330 @@
+"""수학 AI 튜터 — 카드형 화면 (Gradio). 휴대폰·패드에서도 쓰기 좋게 큰 카드 버튼으로 진행합니다.
+
+두 가지로 실행할 수 있습니다.
+  python -m app.server   로그인(구글)이 붙은 정식 실행. 학생·교사·관리자 역할에 따라 보이는 문제가 다름
+  python -m app.main     로그인 없이 내 PC 에서 화면만 시험하는 개발용 (교사 시험 모드)
+
+흐름: (개발용만: 이름 입력) → 영역 카드 → 단원 카드 → 난이도 카드 → 문제 풀이 → 결과
+
+환경변수 (모두 선택):
+    DATA_SOURCE=local|supabase   기본 local (data/aihub_normalized/aihub_A.jsonl)
+    LOCAL_QUESTIONS=<jsonl 경로>
+    SUPABASE_URL, SUPABASE_SERVICE_KEY   DATA_SOURCE=supabase 일 때 (서버에서만, HF Secrets 권장)
+    STUDENT_POOL=draft           학생에게도 검수 전(draft) 문항을 보여 줌 (기본: 이용 허락 확인된 published 만)
+    TEACHER_PASSWORD             (개발용) 설정하면 아이디 teacher + 이 비밀번호로 열림
+    HOST, PORT                   (개발용) 기본 127.0.0.1, 비우면 빈 포트 자동
+"""
+from __future__ import annotations
+
+import inspect
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import gradio as gr  # noqa: E402
+
+from app import auth  # noqa: E402
+from app.data_source import load_areas, load_questions, load_units, visible_for  # noqa: E402
+from app.engine import LEVEL_KO, LEVELS, Pool  # noqa: E402
+from app.tutor import (Tutor, format_question_md, format_result_md,  # noqa: E402
+                       format_summary_md)
+
+AUTH_ON = os.environ.get("TUTOR_AUTH") == "on"
+SECRET = os.environ.get("APP_SECRET", "")
+STUDENT_SEES_DRAFT = os.environ.get("STUDENT_POOL") == "draft"
+ROLE_KO = {"student": "학생", "teacher": "교사", "admin": "관리자"}
+
+_UNITS = load_units()
+_ALL_ROWS = load_questions("teacher")                                   # 검수 전 문항 포함 전체
+_STUDENT_ROWS = _ALL_ROWS if STUDENT_SEES_DRAFT else [r for r in _ALL_ROWS if visible_for(r, "student")]
+TUTORS = {"teacher": Tutor(Pool(_ALL_ROWS), _UNITS), "student": Tutor(Pool(_STUDENT_ROWS), _UNITS)}
+AREAS = load_areas()
+STORE = None
+if AUTH_ON:                                              # 정식 실행에서만 Supabase 에 풀이 기록을 남김
+    from app.store import Store  # noqa: E402
+    STORE = Store(auth.Config.from_env())
+
+LATEX = [{"left": "$$", "right": "$$", "display": True}, {"left": "$", "right": "$", "display": False},
+         {"left": "\\[", "right": "\\]", "display": True}, {"left": "\\(", "right": "\\)", "display": False}]
+CIRCLED = "①②③④⑤"
+LEVEL_CARD = {"low": "🌱 하\n기본부터 차근차근", "mid": "🌿 중\n조금 더 생각해 보기", "high": "🌳 상\n도전해 볼까?"}
+AREA_ICON = {"common": "📘", "math1": "📗", "math2": "📙", "stats": "🎲", "middle": "🧩"}
+
+CSS = """
+.cards { flex-wrap: wrap !important; gap: 12px !important; }
+.cards > * { flex: 1 1 200px !important; min-width: 160px !important; }
+.card button, button.card { min-height: 84px; font-size: 1.1rem; line-height: 1.4; white-space: pre-line;
+                            border-radius: 16px; }
+.big button, button.big { min-height: 56px; font-size: 1.1rem; border-radius: 14px; }
+.gradio-container { max-width: 900px !important; margin: auto; }
+@media (max-width: 640px) { .cards > * { flex: 1 1 100% !important; } }
+"""
+
+
+def _vis(v):
+    return gr.update(visible=v)
+
+
+def is_teacher(c) -> bool:
+    """개발용(로그인 없음)은 교사 시험 모드. 정식 실행에서는 교사·관리자만."""
+    return (not AUTH_ON) or (c or {}).get("role") in ("teacher", "admin")
+
+
+def T(c) -> Tutor:
+    return TUTORS["teacher" if is_teacher(c) else "student"]
+
+
+# ------------------------------------------------------------------ 화면 구성
+_blocks_kwargs = {"title": "수학 AI 튜터"}
+if "css" in inspect.signature(gr.Blocks.__init__).parameters:
+    _blocks_kwargs["css"] = CSS
+    LAUNCH_CSS = {}
+else:                                                    # css 를 launch()/mount 에서 받는 새 버전
+    LAUNCH_CSS = {"css": CSS}
+
+with gr.Blocks(**_blocks_kwargs) as demo:
+    ctx = gr.State({})
+    who_md = gr.Markdown("")
+    say = gr.Markdown("")
+    msg = gr.Markdown("")
+
+    # 0. 인사 (개발용에서만 보임)
+    with gr.Column(visible=False) as welcome_col:
+        gr.Markdown("# 🧮 수학 AI 튜터\n*교사 시험 모드: 검수 전(draft) 문항이 포함됩니다.*")
+        name_box = gr.Textbox(label="이름 또는 별명", value="선생님", placeholder="예: 민수")
+        hello_btn = gr.Button("들어가기 🚪", variant="primary", elem_classes="big")
+
+    # 1. 영역 카드
+    with gr.Column(visible=False) as area_col:
+        with gr.Row(elem_classes="cards"):
+            area_btns = {}
+            for a in AREAS:
+                n_units = sum(1 for u in _UNITS if a["id"] in u["areas"] and TUTORS["teacher"].pool.usable_levels(u["id"], TUTORS["teacher"].rules))
+                if n_units:
+                    area_btns[a["id"]] = gr.Button(f"{AREA_ICON.get(a['id'], '📚')} {a['name']}", elem_classes="card")
+
+    # 2. 단원 카드 (영역마다 한 묶음)
+    with gr.Column(visible=False) as unit_col:
+        back_to_area = gr.Button("← 영역 다시 고르기", elem_classes="big")
+        unit_groups, unit_btns = {}, {}
+        for aid in area_btns:
+            with gr.Column(visible=False) as grp:
+                with gr.Row(elem_classes="cards"):
+                    for u in _UNITS:
+                        pool = TUTORS["teacher"].pool
+                        if aid in u["areas"] and pool.usable_levels(u["id"], TUTORS["teacher"].rules):
+                            c = pool.counts(u["id"])
+                            label = u["name"] + (f"\n하 {c['low']}·중 {c['mid']}·상 {c['high']}" if not AUTH_ON else "")
+                            unit_btns[(aid, u["id"])] = gr.Button(label, elem_classes="card")
+            unit_groups[aid] = grp
+
+    # 3. 난이도 카드
+    with gr.Column(visible=False) as level_col:
+        back_to_unit = gr.Button("← 단원 다시 고르기", elem_classes="big")
+        with gr.Row(elem_classes="cards"):
+            level_btns = {lv: gr.Button(LEVEL_CARD[lv], elem_classes="card") for lv in LEVELS}
+
+    # 4. 풀이
+    with gr.Column(visible=False) as quiz_col:
+        q_md = gr.Markdown(latex_delimiters=LATEX)
+        radio = gr.Radio(choices=list(CIRCLED), label="답 고르기", visible=False)
+        checks = gr.CheckboxGroup(choices=list(CIRCLED), label="답 고르기 (여러 개)", visible=False)
+        text = gr.Textbox(label="답 쓰기", visible=False)
+        submit_btn = gr.Button("제출", variant="primary", elem_classes="big")
+        result_md = gr.Markdown(latex_delimiters=LATEX)
+        next_btn = gr.Button("다음 문제", visible=False, elem_classes="big")
+
+    # 5. 결과
+    with gr.Column(visible=False) as summary_col:
+        summary_md = gr.Markdown()
+        again_btn = gr.Button("🏠 처음 카드로", elem_classes="big")
+
+STEPS = {"welcome": welcome_col, "area": area_col, "unit": unit_col, "level": level_col,
+         "quiz": quiz_col, "summary": summary_col}
+ALL = [ctx, who_md, say, msg, *STEPS.values(), *unit_groups.values(), *area_btns.values(), *unit_btns.values(),
+       q_md, radio, checks, text, submit_btn, result_md, next_btn, summary_md]
+
+
+def view(step: str, area: str | None = None, **kw) -> dict:
+    """어느 화면을 보여 줄지 + 바꿀 값들을 한 번에 돌려준다. (dict 로 돌려주면 적은 것만 바뀜. 모르는 step 이면 모두 숨김)"""
+    out = {comp: _vis(name == step) for name, comp in STEPS.items()}
+    out.update({g: _vis(step == "unit" and aid == area) for aid, g in unit_groups.items()})
+    out[msg] = ""
+    names = {"ctx": ctx, "who": who_md, "say": say, "msg": msg, "q_md": q_md, "radio": radio, "checks": checks,
+             "text": text, "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md}
+    for k, v in kw.items():
+        out[names[k]] = v
+    return out
+
+
+def unit_name(uid):
+    return next((u["name"] for u in _UNITS if u["id"] == uid), uid)
+
+
+def card_visibility(c) -> dict:
+    """이 사용자가 풀 수 있는 문제가 있는 영역·단원 카드만 보이게 한다. 보일 카드가 하나도 없으면 False 도 함께 돌려준다."""
+    t = T(c)
+    out, any_visible = {}, False
+    usable = {u["id"]: bool(t.pool.usable_levels(u["id"], t.rules)) for u in _UNITS}
+    for aid, b in area_btns.items():
+        show = any(usable[u["id"]] for u in _UNITS if aid in u["areas"])
+        out[b] = _vis(show)
+        any_visible = any_visible or show
+    for (aid, uid), b in unit_btns.items():
+        out[b] = _vis(usable[uid])
+    return out, any_visible
+
+
+def current_user(request) -> dict | None:
+    try:
+        cookies = request.request.cookies
+    except AttributeError:
+        cookies = getattr(request, "cookies", None) or {}
+    return auth.user_from_cookies(cookies, SECRET)
+
+
+# ------------------------------------------------------------------ 동작
+def on_load(request: gr.Request):
+    if not AUTH_ON:
+        return view("welcome", who="")
+    u = current_user(request)
+    if not u:
+        return view("none", say="## 로그인이 필요해요\n[로그인 화면으로 가기](/login)")
+    c = {"uid": u["uid"], "email": u["email"], "name": u["name"], "role": u["role"]}
+    cards, any_visible = card_visibility(c)
+    who = f"👤 **{u['name']}** ({ROLE_KO.get(u['role'], u['role'])}) · [로그아웃](/logout)"
+    links = ["[📅 내 기록](/me)"]
+    if u["role"] in ("teacher", "admin"):
+        links.append("[👩‍🏫 교사 대시보드](/teacher)")
+    if u["role"] == "admin":
+        links.append("[🛠️ 관리자](/admin)")
+    who += "  \n" + " · ".join(links)
+    if not any_visible:
+        out = view("none", ctx=c, who=who, say=f"## 안녕, {u['name']}! 👋\n아직 학생에게 공개된 문제가 없어요. 선생님이 준비하는 중이에요. 🙏")
+    else:
+        out = view("area", ctx=c, who=who, say=f"## 반가워, {u['name']}! 👋\n왔구나. 먼저 공부하고 싶은 **영역 카드**를 골라 볼래?")
+    out.update(cards)
+    return out
+
+
+def on_hello(name, c):
+    name = (name or "").strip() or "친구"
+    c = {"name": name, "role": "teacher"}
+    out = view("area", ctx=c, say=f"## 반가워, {name}! 👋\n왔구나. 먼저 공부하고 싶은 **영역 카드**를 골라 볼래?")
+    out.update(card_visibility(c)[0])
+    return out
+
+
+def go_welcome():
+    return view("welcome" if not AUTH_ON else "none", say="" if not AUTH_ON else "## 로그인이 필요해요\n[로그인 화면으로 가기](/login)")
+
+
+def pick_area(aid, c):
+    c = dict(c or {}, area=aid)
+    nm = c.get("name", "친구")
+    return view("unit", area=aid, ctx=c, say=f"## 좋아, {nm}!\n이제 풀어 보고 싶은 **단원 카드**를 눌러 봐. 🃏")
+
+
+def pick_unit(uid, c):
+    c = dict(c or {}, unit=uid)
+    return view("level", ctx=c, say=f"## {unit_name(uid)} 🙌\n좋은 선택이야! 어느 난이도부터 시작해 볼까?")
+
+
+def back_area(c):
+    return view("area", say="## 영역 카드를 다시 골라 볼래?")
+
+
+def back_unit(c):
+    return pick_area((c or {}).get("area"), c or {})
+
+
+def render_question(c):
+    t = T(c)
+    st = c["st"]
+    info = t.current(st)
+    if info is None:
+        t.save_log(st, who=c.get("name", "teacher"))
+        md = format_summary_md(t.finish_summary(st), teacher=is_teacher(c))
+        return view("summary", ctx=c, say=f"## 수고했어, {c.get('name', '친구')}! 🎉", summary=md)
+    n = len(info["choices"])
+    labels = list(CIRCLED[:n]) if n else list(CIRCLED)
+    mc = info["is_mc"]
+    qid_tag = ("  \n`ID: " + str(info["view"]["id"]) + "`") if is_teacher(c) else ""
+    return view("quiz", ctx=c, say="",
+                q_md=f"### {info['header']}" + qid_tag + "\n\n" + format_question_md(info),
+                radio=gr.update(choices=labels, value=None, visible=mc and not info["multi"]),
+                checks=gr.update(choices=labels, value=[], visible=mc and info["multi"]),
+                text=gr.update(value="", visible=not mc),
+                submit=gr.update(visible=True, interactive=True), result="", next=_vis(False))
+
+
+def pick_level(lv, c):
+    c = dict(c or {})
+    if "unit" not in c:
+        return go_welcome()
+    c["st"] = T(c).start(c["unit"], LEVEL_KO[lv])
+    return render_question(c)
+
+
+def on_submit(radio_v, checks_v, text_v, c):
+    if not c or "st" not in c:
+        return go_welcome()
+    t = T(c)
+    info = t.current(c["st"])
+    if info is None:
+        return render_question(c)
+    resp = checks_v if info["multi"] else (radio_v if info["is_mc"] else (text_v or "").strip())
+    if not resp:
+        return {msg: "⚠️ 답을 먼저 입력하거나 선택하세요."}
+    res = t.submit(c["st"], resp)
+    t.log_answer(c["st"], res, who=c.get("name", "teacher"))
+    if STORE is not None and c.get("role") == "student" and c.get("uid"):     # 교사·관리자의 시험 풀이는 통계에 넣지 않음
+        e = c["st"]["session"].log[-1]
+        STORE.log_answer(c["uid"], c["st"].get("sid", ""), c["st"]["session"].unit_id, e["qid"], e["phase"],
+                         e["level"], e["correct"], res["done"])
+    return {msg: "", submit_btn: gr.update(interactive=False), result_md: format_result_md(res),
+            next_btn: gr.update(visible=True, value="결과 보기" if res["done"] else "다음 문제")}
+
+
+def on_next(c):
+    if not c or "st" not in c:
+        return go_welcome()
+    return render_question(c)
+
+
+def on_again(c):
+    c = {k: v for k, v in (c or {}).items() if k in ("uid", "email", "name", "role")}
+    nm = c.get("name", "친구")
+    return view("area", ctx=c, say=f"## 또 왔구나, {nm}! 👋\n이번엔 어떤 영역을 해 볼까?")
+
+
+with demo:  # 버튼 연결은 반드시 Blocks 안에서 해야 합니다
+    demo.load(on_load, None, ALL)
+    hello_btn.click(on_hello, [name_box, ctx], ALL)
+    for _aid, _b in area_btns.items():
+        _b.click(lambda c, a=_aid: pick_area(a, c), [ctx], ALL)
+    for (_aid, _uid), _b in unit_btns.items():
+        _b.click(lambda c, u=_uid: pick_unit(u, c), [ctx], ALL)
+    for _lv, _b in level_btns.items():
+        _b.click(lambda c, l=_lv: pick_level(l, c), [ctx], ALL)
+    back_to_area.click(back_area, [ctx], ALL)
+    back_to_unit.click(back_unit, [ctx], ALL)
+    submit_btn.click(on_submit, [radio, checks, text, ctx], ALL)
+    next_btn.click(on_next, [ctx], ALL)
+    again_btn.click(on_again, [ctx], ALL)
+
+
+# 점심시간에 학생 100여 명이 동시에 누르므로, 같은 동작을 여러 명이 한꺼번에 처리하게 한다 (기본은 한 번에 1명씩)
+try:
+    demo.queue(default_concurrency_limit=int(os.environ.get("CONCURRENCY", "30")))
+except TypeError:                                         # 옛 Gradio 버전
+    demo.queue()
+
+
+if __name__ == "__main__":
+    pw = os.environ.get("TEACHER_PASSWORD")
+    demo.launch(auth=("teacher", pw) if pw else None,
+                server_name=os.environ.get("HOST", "127.0.0.1"),
+                server_port=int(os.environ["PORT"]) if os.environ.get("PORT") else None, **LAUNCH_CSS)

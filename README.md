@@ -247,3 +247,39 @@ for /f %i in (extensions.txt) do code --install-extension %i
 - `code` 명령이 인식되지 않으면 VSCode에서 `Ctrl+Shift+P → Shell Command: Install 'code' command in PATH`를 실행합니다. 윈도우는 보통 설치 시 자동 등록됩니다.
 - 설정까지 옮기려면 `%APPDATA%\Code\User\settings.json`도 함께 복사합니다.
 - 방법 1~3은 각 컴퓨터에서 인터넷 연결이 필요하며, 보통은 **방법 1**이 가장 안정적입니다.
+
+---
+# git push 403 오류 해결 (계정 불일치)
+
+## 오류 메시지
+
+```
+remote: Permission to seongui2030/math20261127.git denied to daeunbi4798.
+fatal: unable to access 'https://github.com/seongui2030/math20261127.git/': The requested URL returned error: 403
+```
+
+## 원인
+
+`push`를 시도한 컴퓨터에 저장된 GitHub 로그인 계정이 `daeunbi4798`인데, 저장소 `seongui2030/math20261127`에는 이 계정의 쓰기 권한이 없어서 거부(403)된 것입니다.
+저장소 주소(`seongui2030`)와 로그인 계정(`daeunbi4798`)이 서로 다릅니다.
+
+윈도우에서는 한 번 로그인한 GitHub 계정 정보가 **자격 증명 관리자**에 저장되어, 이후 모든 `git push`에 자동으로 쓰이기 때문에 자주 생기는 문제입니다.
+
+## 먼저 확인할 것
+
+```bash
+git remote -v
+```
+
+주소의 계정명이 `seongui2030`인지 확인합니다. 어느 계정으로 푸시하려는지에 따라 해결 방법이 달라집니다.
+
+## 해결 방법 A. `seongui2030` 계정으로 푸시하려는 경우
+
+저장된 `daeunbi4798` 로그인 정보를 지워서 다시 로그인하게 만듭니다.
+
+1. 윈도우 검색에서 **자격 증명 관리자** 실행
+2. **Windows 자격 증명** 탭 선택
+3. `git:https://github.com` 항목을 찾아 **제거**
+4. 다시 `git push` 실행 후, 로그인 창이 뜨면 `seongui2030` 계정으로 로그인
+
+---

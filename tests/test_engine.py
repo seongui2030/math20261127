@@ -1,0 +1,199 @@
+"""학습 엔진 단위 시험.  실행: python -m unittest tests.test_engine -v   (저장소 루트에서)"""
+import random
+import unittest
+
+from app.engine import (Pool, Rules, daily_goal_met, grade, next_question, normalize_answer, parse_choice_set,
+                        public_view, record_answer, start_session, summary)
+
+
+def mc(qid, unit="U01", diff="low", ans="1"):
+    return {"id": qid, "unit_id": unit, "difficulty": diff, "qtype": "multiple_choice", "stem_md": "문제",
+            "choices": ["① a", "② b", "③ c", "④ d", "⑤ e"], "answer": ans, "accepted_answers": [],
+            "solution_md": "해설", "source_meta": {"secret": 1}}
+
+
+def make_pool(n_low=12, n_mid=12, n_high=12, unit="U01"):
+    qs = []
+    for lv, n in (("low", n_low), ("mid", n_mid), ("high", n_high)):
+        qs += [mc(f"{unit}-{lv}-{i}", unit, lv) for i in range(n)]
+    return Pool(qs)
+
+
+class GradeTests(unittest.TestCase):
+    def test_single_choice(self):
+        q = mc("a", ans="3")
+        for r in (3, "3", "③", " 3 "):
+            self.assertTrue(grade(q, r), r)
+        for r in (2, "", None, "1,3", "10", "6", [3, 1]):
+            self.assertFalse(grade(q, r), r)
+
+    def test_multi_choice_is_set_comparison(self):
+        q = mc("a", ans="1,5")
+        for r in ("1,5", "5,1", "①⑤", [5, 1], "1 5", {"⑤", "①"}):
+            self.assertTrue(grade(q, r), r)
+        for r in ("1", "1,5,2", "5", "15", ""):
+            self.assertFalse(grade(q, r), r)
+
+    def test_short_answer_equivalences(self):
+        q = {"qtype": "short_answer", "answer": "\\frac{1}{2}", "accepted_answers": []}
+        for r in ("1/2", "0.5", "$\\frac{1}{2}$", " 0.50 ", "\\dfrac{1}{2}", "x=1/2", "２/４"):
+            self.assertTrue(grade(q, r), r)
+        for r in ("1/3", "", "2", "0.51"):
+            self.assertFalse(grade(q, r), r)
+
+    def test_short_answer_text_and_symbols(self):
+        q = {"qtype": "short_answer", "answer": "㉠", "accepted_answers": ["㉠"]}
+        self.assertTrue(grade(q, "ㄱ"))
+        self.assertTrue(grade(q, "㉠"))
+        self.assertFalse(grade(q, "ㄴ"))
+        q2 = {"qtype": "short_answer", "answer": "-3", "accepted_answers": []}
+        self.assertTrue(grade(q2, "−3"))          # 유니코드 마이너스
+        self.assertTrue(grade(q2, "-3."))
+        self.assertFalse(grade(q2, "3"))
+        q3 = {"qtype": "short_answer", "answer": "1,000", "accepted_answers": []}
+        self.assertTrue(grade(q3, "1000"))
+        q4 = {"qtype": "short_answer", "answer": "3, 7", "accepted_answers": []}
+        self.assertTrue(grade(q4, "3,7"))
+        self.assertFalse(grade(q4, "37"))
+
+    def test_division_by_zero_is_safe(self):
+        q = {"qtype": "short_answer", "answer": "1/0", "accepted_answers": []}
+        self.assertTrue(grade(q, "1/0") is True)       # 같은 글자면 정답, 오류는 나지 않음
+        self.assertFalse(grade({"qtype": "short_answer", "answer": "2", "accepted_answers": []}, "1/0"))
+
+    def test_parse_choice_set(self):
+        self.assertEqual(parse_choice_set("④"), {4})
+        self.assertIsNone(parse_choice_set("7"))
+        self.assertIsNone(parse_choice_set(None))
+
+
+class PublicViewTests(unittest.TestCase):
+    def test_no_leak(self):
+        v = public_view(mc("a", ans="1,5"))
+        self.assertNotIn("answer", v)
+        self.assertNotIn("solution_md", v)
+        self.assertNotIn("source_meta", v)
+        self.assertTrue(v["multi"])
+        self.assertFalse(public_view(mc("b", ans="2"))["multi"])
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        self.rng = random.Random(1)
+        self.pool = make_pool()
+
+    def ask(self, s):
+        return next_question(s, self.pool, rng=self.rng)
+
+    def answer(self, s, correct):
+        q, _ = self.ask(s)
+        r = "1" if correct else "2"        # 모든 문항 정답은 1
+        return q, record_answer(s, self.pool, r)
+
+    def test_correct_climbs_and_wrong_stays(self):
+        s = start_session(self.pool, "U01", "low")
+        _, r = self.answer(s, True)
+        self.assertEqual((r["level_before"], r["level_after"]), ("low", "mid"))
+        _, r = self.answer(s, False)
+        self.assertEqual((r["level_before"], r["level_after"]), ("mid", "mid"))
+        _, r = self.answer(s, True)
+        self.assertEqual(r["level_after"], "high")
+
+    def test_two_wrongs_step_down(self):
+        s = start_session(self.pool, "U01", "mid")
+        self.answer(s, False)
+        _, r = self.answer(s, False)
+        self.assertEqual(r["level_after"], "low")
+
+    def test_retry_comes_after_gap_and_clears(self):
+        s = start_session(self.pool, "U01", "low")
+        q1, _ = self.answer(s, False)
+        q2, _ = self.ask(s); self.assertNotEqual(q2["id"], q1["id"]); record_answer(s, self.pool, "1")
+        q3, _ = self.ask(s); self.assertNotEqual(q3["id"], q1["id"]); record_answer(s, self.pool, "1")
+        q4, phase = self.ask(s)
+        self.assertEqual((q4["id"], phase), (q1["id"], "retry"))
+        r = record_answer(s, self.pool, "1")
+        self.assertTrue(r["correct"])
+        self.assertEqual(summary(s)["recovered"], [q1["id"]])
+        self.assertTrue(r["done"])                      # 4문제 풀었고 남은 재도전 없음
+
+    def test_stuck_after_max_attempts(self):
+        s = start_session(self.pool, "U01", "low", Rules(max_problems=20))
+        q1, _ = self.answer(s, False)
+        for _ in range(40):
+            if s.finished:
+                break
+            q, phase = self.ask(s)
+            record_answer(s, self.pool, "2" if q["id"] == q1["id"] else "1")
+        self.assertIn(q1["id"], summary(s)["stuck"])
+        self.assertEqual(summary(s)["pending_retry"], [])
+
+    def test_minimum_three_and_cap(self):
+        s = start_session(self.pool, "U01", "low")
+        for i in range(2):
+            self.answer(s, True)
+            self.assertFalse(s.finished)
+        _, r = self.answer(s, True)
+        self.assertTrue(r["done"])                      # 3문제 모두 맞히면 끝
+        s2 = start_session(self.pool, "U01", "low")
+        n = 0
+        while not s2.finished:
+            self.answer(s2, False); n += 1
+            self.assertLessEqual(n, 8)
+        self.assertEqual(len(s2.log), 8)
+
+    def test_no_question_twice_in_session_except_retry(self):
+        s = start_session(self.pool, "U01", "low", Rules(max_problems=8))
+        ids = []
+        while not s.finished:
+            q, phase = self.ask(s)
+            if phase == "ladder":
+                self.assertNotIn(q["id"], ids)
+                ids.append(q["id"])
+            record_answer(s, self.pool, "1")
+
+    def test_thin_level_is_skipped_and_flagged(self):
+        pool = make_pool(n_low=12, n_mid=12, n_high=3)
+        s = start_session(pool, "U01", "mid")
+        self.assertIn("thin:high", s.flags)
+        q, _ = next_question(s, pool, rng=self.rng)
+        record_answer(s, pool, "1")                      # 맞혀도 high 로 올라가지 않는다
+        self.assertEqual(s.level, "mid")
+
+    def test_start_on_thin_level_moves_to_nearest(self):
+        pool = make_pool(n_low=12, n_mid=12, n_high=3)
+        s = start_session(pool, "U01", "high")
+        self.assertEqual(s.level, "mid")
+        self.assertIn("start_moved:high->mid", s.flags)
+
+    def test_unit_without_data_finishes_immediately(self):
+        s = start_session(self.pool, "U99", "low")
+        self.assertTrue(s.finished)
+        self.assertIn("no_usable_level", s.flags)
+        self.assertIsNone(next_question(s, self.pool))
+
+    def test_pending_question_is_stable(self):
+        s = start_session(self.pool, "U01", "low")
+        q1, _ = self.ask(s)
+        q2, _ = self.ask(s)
+        self.assertEqual(q1["id"], q2["id"])             # 새로고침해도 같은 문제
+
+    def test_seen_questions_are_avoided_when_possible(self):
+        s = start_session(self.pool, "U01", "low")
+        seen = {f"U01-low-{i}" for i in range(11)}
+        q, _ = next_question(s, self.pool, seen=seen, rng=self.rng)
+        self.assertEqual(q["id"], "U01-low-11")
+
+    def test_daily_goal(self):
+        self.assertFalse(daily_goal_met(2))
+        self.assertTrue(daily_goal_met(3))
+
+    def test_summary_has_no_answers(self):
+        s = start_session(self.pool, "U01", "low")
+        self.answer(s, True)
+        text = str(summary(s))
+        self.assertNotIn("해설", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

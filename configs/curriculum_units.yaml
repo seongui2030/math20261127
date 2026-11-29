@@ -1,0 +1,558 @@
+# k12-math-rag-tutor 교육과정 단원 마스터 (단원 77개 = 고등 42 + 중학교 35 / 영역 5개)
+# - 이 파일이 단원 정보의 '단일 출처'입니다. DB 시드와 태깅 코드가 이 파일을 읽습니다.
+# - 고치면: python scripts/gen_seed_units.py  ->  db/002_seed_units.sql 재생성 후 Supabase 에서 재실행
+# - level  : high(고등) / middle(중학교 복습용). id 는 U01~U42(고등), M01~M35(중학교) 로 고정입니다.
+# - pilot  : true 인 단원이 시범 운영 범위입니다. (고등 공통수학 19개 + 중학교 35개, 행렬은 문제 0개라 제외)
+# - 고등 선수단원(U01~U42 사이 관계)은 04_tag_curriculum_meta.py 의 값을 옮긴 것이고,
+#   '# CHECK' 표시가 있는 단원은 수학단원 흐름도의 화살표와 한 번 대조해 주세요.
+# - 중학교 단원 사이 선수 관계, 그리고 고등 -> 중학교 선수 관계는 교육과정 순서를 보고 정한 '초안'입니다.
+#   (고등 단원 선수 목록 끝부분에 나오는 중학교 단원이 그것입니다. 선생님 판단으로 자유롭게 고쳐 주세요.)
+# - '순열과 조합'은 단원 1개이며 common 과 stats 두 영역에 모두 표시됩니다.
+
+areas:
+  - {id: common, name: "공통수학", sort_order: 1}
+  - {id: math1, name: "수학Ⅰ", sort_order: 2}
+  - {id: math2, name: "수학Ⅱ", sort_order: 3}
+  - {id: stats, name: "확률과 통계", sort_order: 4}
+  - {id: middle, name: "중학교 복습", sort_order: 5}
+
+units:
+  - id: U01
+    name: "다항식의 연산"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["다항식의 계산", "지수법칙"]
+    keywords: ["다항식", "A+B", "A-B", "전개", "곱셈 공식", "다항식 계산"]
+  - id: U02
+    name: "나머지정리"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["다항식의 연산"]
+    keywords: ["나머지정리", "나누었을 때의 나머지", "나누어떨어지고", "인수정리", "몫은"]
+  - id: U03
+    name: "인수분해"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["나머지정리", "곱셈공식과 인수분해"]
+    keywords: ["인수분해"]
+  - id: U04
+    name: "복소수"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["인수분해", "근호를 포함한 식의 계산"]
+    keywords: ["복소수", "켤레복소수", "허수", "실수부분", "허수부분"]
+  - id: U05
+    name: "이차방정식"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["복소수", "이차방정식 (중3)"]
+    keywords: ["이차방정식", "판별식", "근과 계수의 관계", "실근", "허근"]
+  - id: U06
+    name: "이차방정식과 이차함수"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["이차방정식", "이차함수 (중3)"]
+    keywords: ["이차함수", "최댓값", "최솟값", "꼭짓점", "이차함수의 최대와 최소"]
+  - id: U07
+    name: "여러 가지 방정식"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["인수분해", "이차방정식과 이차함수", "연립일차방정식"]
+    keywords: ["삼차방정식", "사차방정식", "연립방정식", "연립이차방정식"]
+  - id: U08   # CHECK
+    name: "여러 가지 부등식"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["여러 가지 방정식", "일차부등식"]
+    keywords: ["부등식", "절댓값을 포함한", "일차부등식", "이차부등식", "연립부등식"]
+  - id: U09
+    name: "집합"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: []
+    keywords: ["집합", "부분집합", "교집합", "합집합", "여집합", "차집합"]
+  - id: U10
+    name: "명제"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["집합"]
+    keywords: ["명제", "조건", "진리집합", "역", "대우", "충분조건", "필요조건"]
+  - id: U11
+    name: "명제의 증명"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["명제"]
+    keywords: ["명제의 증명", "귀류법", "산술평균", "기하평균", "코시-슈바르츠"]
+  - id: U12   # CHECK
+    name: "함수"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["여러 가지 부등식", "명제의 증명", "도형의 이동", "함수의 뜻과 정비례·반비례", "일차함수와 그래프"]
+    keywords: ["합성함수", "역함수", "일대일대응", "함수의 뜻"]
+  - id: U13
+    name: "유리함수와 무리함수"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["함수", "근호를 포함한 식의 계산"]
+    keywords: ["유리함수", "무리함수", "점근선", "유리식", "무리식"]
+  - id: U14
+    name: "행렬과 그 연산"
+    level: high
+    pilot: false
+    areas: [common]
+    prerequisites: []
+    keywords: ["행렬", "이차정사각행렬", "성분", "행렬의 실수배", "행렬의 연산"]
+  - id: U15
+    name: "평면좌표"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["좌표평면과 그래프", "피타고라스 정리"]
+    keywords: ["두 점 사이의 거리", "내분점", "외분점", "평면좌표", "무게중심"]
+  - id: U16
+    name: "직선의 방정식"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["평면좌표", "일차함수와 그래프", "일차함수와 일차방정식"]
+    keywords: ["직선의 방정식", "평행 조건", "수직", "점과 직선 사이의 거리", "기울기"]
+  - id: U17
+    name: "원의 방정식"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["직선의 방정식", "원의 성질"]
+    keywords: ["원의 방정식", "접선", "중심", "반지름", "현의 길이"]
+  - id: U18
+    name: "도형의 이동"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["원의 방정식", "좌표평면과 그래프"]
+    keywords: ["평행이동", "대칭이동", "도형의 이동"]
+  - id: U19
+    name: "합의 법칙과 곱의 법칙"
+    level: high
+    pilot: true
+    areas: [common]
+    prerequisites: ["경우의 수"]
+    keywords: ["합의 법칙", "곱의 법칙", "경우의 수", "주사위", "순서쌍"]
+  - id: U20
+    name: "순열과 조합"
+    level: high
+    pilot: true
+    areas: [common, stats]
+    prerequisites: ["합의 법칙과 곱의 법칙"]
+    keywords: ["순열", "조합", "\\mathrm{P}", "\\mathrm{C}"]
+  - id: U21
+    name: "지수와 로그"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: []
+    keywords: ["거듭제곱근", "지수", "로그", "상용로그"]
+  - id: U22
+    name: "지수함수와 로그함수"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: ["지수와 로그", "함수"]
+    keywords: ["지수함수", "로그함수"]
+  - id: U23
+    name: "삼각함수"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: []
+    keywords: ["호도법", "부채꼴", "삼각함수"]
+  - id: U24
+    name: "삼각함수의 그래프"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: ["삼각함수"]
+    keywords: ["삼각함수의 그래프", "주기", "삼각방정식", "삼각부등식"]
+  - id: U25
+    name: "사인법칙과 코사인법칙"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: ["삼각함수"]
+    keywords: ["사인법칙", "코사인법칙", "삼각형의 넓이"]
+  - id: U26
+    name: "등차수열과 등비수열"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: []
+    keywords: ["등차수열", "등비수열", "공차", "공비"]
+  - id: U27
+    name: "수열의 합"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: ["등차수열과 등비수열"]
+    keywords: ["수열의 합", "\\sum", "시그마"]
+  - id: U28
+    name: "수학적 귀납법"
+    level: high
+    pilot: false
+    areas: [math1]
+    prerequisites: ["수열의 합", "명제의 증명"]
+    keywords: ["수학적 귀납법", "귀납적 정의"]
+  - id: U29
+    name: "함수의 극한"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["함수", "유리함수와 무리함수"]
+    keywords: ["함수의 극한", "\\lim"]
+  - id: U30
+    name: "함수의 연속"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["함수의 극한"]
+    keywords: ["함수의 연속", "불연속", "사잇값 정리"]
+  - id: U31
+    name: "미분계수"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["함수의 연속"]
+    keywords: ["미분계수", "평균변화율", "미분가능"]
+  - id: U32
+    name: "도함수"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["미분계수"]
+    keywords: ["도함수", "미분법"]
+  - id: U33   # CHECK
+    name: "도함수의 활용"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["도함수", "이차방정식과 이차함수", "직선의 방정식"]
+    keywords: ["도함수의 활용", "극대", "극소", "접선의 방정식", "평균값 정리"]
+  - id: U34
+    name: "부정적분"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["도함수"]
+    keywords: ["부정적분"]
+  - id: U35   # CHECK
+    name: "정적분"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["부정적분", "도함수의 활용"]
+    keywords: ["정적분", "\\int"]
+  - id: U36   # CHECK
+    name: "정적분의 활용"
+    level: high
+    pilot: false
+    areas: [math2]
+    prerequisites: ["정적분", "도함수의 활용"]
+    keywords: ["정적분의 활용", "넓이", "속도와 거리"]
+  - id: U37
+    name: "이항정리"
+    level: high
+    pilot: false
+    areas: [stats]
+    prerequisites: ["순열과 조합"]
+    keywords: ["이항정리", "이항계수"]
+  - id: U38
+    name: "확률의 뜻과 활용"
+    level: high
+    pilot: false
+    areas: [stats]
+    prerequisites: ["순열과 조합", "확률"]
+    keywords: ["확률의 뜻", "여사건", "덧셈정리"]
+  - id: U39
+    name: "조건부확률"
+    level: high
+    pilot: false
+    areas: [stats]
+    prerequisites: ["확률의 뜻과 활용"]
+    keywords: ["조건부확률", "독립사건", "독립시행"]
+  - id: U40
+    name: "이산확률변수와 확률분포"
+    level: high
+    pilot: false
+    areas: [stats]
+    prerequisites: ["이항정리", "확률의 뜻과 활용", "조건부확률"]
+    keywords: ["이산확률변수", "기댓값", "이항분포"]
+  - id: U41
+    name: "연속확률변수와 확률분포"
+    level: high
+    pilot: false
+    areas: [stats]
+    prerequisites: ["이산확률변수와 확률분포"]
+    keywords: ["연속확률변수", "정규분포", "표준정규분포"]
+  - id: U42
+    name: "통계적 추정"
+    level: high
+    pilot: false
+    areas: [stats]
+    prerequisites: ["연속확률변수와 확률분포", "대푯값과 산포도"]
+    keywords: ["통계적 추정", "표본평균", "신뢰구간"]
+  - id: M01
+    name: "소인수분해"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: []
+    keywords: []
+  - id: M02
+    name: "최대공약수와 최소공배수"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["소인수분해"]
+    keywords: []
+  - id: M03
+    name: "정수와 유리수의 뜻과 대소"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: []
+    keywords: []
+  - id: M04
+    name: "정수와 유리수의 계산"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["정수와 유리수의 뜻과 대소"]
+    keywords: []
+  - id: M05
+    name: "순환소수"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["정수와 유리수의 계산"]
+    keywords: []
+  - id: M06
+    name: "제곱근과 실수"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["소인수분해", "순환소수"]
+    keywords: []
+  - id: M07
+    name: "근호를 포함한 식의 계산"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["제곱근과 실수"]
+    keywords: []
+  - id: M08
+    name: "문자의 사용과 식의 값"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["정수와 유리수의 계산"]
+    keywords: []
+  - id: M09
+    name: "일차식의 계산"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["문자의 사용과 식의 값"]
+    keywords: []
+  - id: M10
+    name: "일차방정식"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["일차식의 계산"]
+    keywords: []
+  - id: M11
+    name: "일차부등식"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["일차방정식"]
+    keywords: []
+  - id: M12
+    name: "연립일차방정식"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["일차방정식"]
+    keywords: []
+  - id: M13
+    name: "지수법칙"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["문자의 사용과 식의 값"]
+    keywords: []
+  - id: M14
+    name: "다항식의 계산"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["일차식의 계산", "지수법칙"]
+    keywords: []
+  - id: M15
+    name: "곱셈공식과 인수분해"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["다항식의 계산"]
+    keywords: []
+  - id: M16
+    name: "이차방정식 (중3)"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["곱셈공식과 인수분해", "근호를 포함한 식의 계산"]
+    keywords: []
+  - id: M17
+    name: "좌표평면과 그래프"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["정수와 유리수의 계산"]
+    keywords: []
+  - id: M18
+    name: "함수의 뜻과 정비례·반비례"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["좌표평면과 그래프"]
+    keywords: []
+  - id: M19
+    name: "일차함수와 그래프"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["함수의 뜻과 정비례·반비례", "일차방정식"]
+    keywords: []
+  - id: M20
+    name: "일차함수와 일차방정식"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["일차함수와 그래프", "연립일차방정식"]
+    keywords: []
+  - id: M21
+    name: "이차함수 (중3)"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["일차함수와 그래프", "곱셈공식과 인수분해"]
+    keywords: []
+  - id: M22
+    name: "기본 도형과 위치 관계"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: []
+    keywords: []
+  - id: M23
+    name: "작도와 합동"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["기본 도형과 위치 관계"]
+    keywords: []
+  - id: M24
+    name: "다각형과 부채꼴"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["기본 도형과 위치 관계"]
+    keywords: []
+  - id: M25
+    name: "입체도형"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["다각형과 부채꼴"]
+    keywords: []
+  - id: M26
+    name: "삼각형과 사각형의 성질"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["작도와 합동"]
+    keywords: []
+  - id: M27
+    name: "도형의 닮음"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["삼각형과 사각형의 성질"]
+    keywords: []
+  - id: M28
+    name: "피타고라스 정리"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["도형의 닮음"]
+    keywords: []
+  - id: M29
+    name: "삼각비"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["피타고라스 정리"]
+    keywords: []
+  - id: M30
+    name: "원의 성질"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["삼각형과 사각형의 성질", "피타고라스 정리"]
+    keywords: []
+  - id: M31
+    name: "대푯값과 산포도"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["도수분포와 상대도수"]
+    keywords: []
+  - id: M32
+    name: "도수분포와 상대도수"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: []
+    keywords: []
+  - id: M33
+    name: "상관관계"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["좌표평면과 그래프", "대푯값과 산포도"]
+    keywords: []
+  - id: M34
+    name: "경우의 수"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: []
+    keywords: []
+  - id: M35
+    name: "확률"
+    level: middle
+    pilot: true
+    areas: [middle]
+    prerequisites: ["경우의 수", "정수와 유리수의 계산"]
+    keywords: []

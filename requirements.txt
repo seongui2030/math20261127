@@ -1,0 +1,6 @@
+# 수학 AI 튜터 — 내 PC 에서 시험한 버전으로 고정 (허깅페이스 Docker 가 이 파일로 설치합니다)
+gradio==6.32.0
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.54.0
+PyYAML==6.0.4
