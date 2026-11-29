@@ -172,6 +172,13 @@ class TestLoginFlow(unittest.TestCase):
         nocookie = asyncio.run(request(app, "/auth/callback", None, "code=good"))
         self.assertEqual(nocookie["status"], 403)
 
+    def test_login_page_breaks_out_of_iframe_and_shows_direct_address(self):
+        app = make_app(fake_http_factory())
+        out = asyncio.run(request(app, "/login", host="localhost:7860"))
+        body = out["body"].decode("utf-8")
+        self.assertIn('target="_top"', body)
+        self.assertIn("localhost:7860", body)
+
     def test_class_label(self):
         self.assertEqual(auth.class_label({"grade": 1, "class_no": 10, "student_no": 25}, "student"), "1학년 10반 25번")
         self.assertEqual(auth.class_label({"grade": 1, "class_no": 10}, "student"), "1학년 10반")

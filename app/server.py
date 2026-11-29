@@ -74,9 +74,11 @@ def build_routes(cfg: auth.Config, http=auth.http_json) -> list[tuple[str, objec
             return wrong_host(request)
         if current(request):
             return RedirectResponse("/app", status_code=303)
+        # 허깅페이스 화면(액자) 안에서 열렸을 때 구글이 로그인을 막으므로, 눌렀을 때 액자를 벗어나 전체 창으로 이동한다.
         return page('<h1>🧮 수학 AI 튜터</h1><p>안녕! 학교에서 등록한<br><b>구글 계정</b>으로 들어와.</p>'
-                    '<a class="btn" href="/login/start">Google로 로그인</a>'
-                    '<p class="sub">등록되지 않은 계정은 들어올 수 없어요.</p>')
+                    '<a class="btn" target="_top" href="/login/start">Google로 로그인</a>'
+                    '<p class="sub">등록되지 않은 계정은 들어올 수 없어요.</p>'
+                    '<p class="sub">로그인 화면이 안 열리면 주소창에<br><b>' + html.escape(base_host) + '</b><br>을 직접 입력하세요.</p>')
 
     async def login_start(request: Request):
         if wrong_host(request):
@@ -92,7 +94,7 @@ def build_routes(cfg: auth.Config, http=auth.http_json) -> list[tuple[str, objec
         host = request.headers.get("host") if request is not None else ""
         print(f"[로그인 거절] 사유={why or 'unknown'} 접속주소={host}", flush=True)
         resp = page('<h1>로그인할 수 없어요</h1><p class="err">%s</p>'
-                    '<a class="btn" href="/login">처음으로</a>' % html.escape(reason), 403)
+                    '<a class="btn" target="_top" href="/login">처음으로</a>' % html.escape(reason), 403)
         resp.delete_cookie(auth.PKCE_COOKIE, path="/")
         return resp
 
