@@ -55,7 +55,7 @@ def layout(title: str, user: dict, body: str, status: int = 200) -> HTMLResponse
         nav.append('<a href="/teacher">👩‍🏫 교사</a>')
     if user["role"] == "admin":
         nav.append('<a href="/admin">🛠️ 관리자</a>')
-    who = esc(user.get("name") or "") + " (" + ROLE_KO.get(user["role"], "") + ") · <a href=\"/logout\">로그아웃</a>"
+    who = esc(((user.get("label") or "") + " " + (user.get("name") or "")).strip()) + " (" + ROLE_KO.get(user["role"], "") + ") · <a href=\"/logout\">로그아웃</a>"
     page = ('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(title) +
             ' · 수학 AI 튜터</title><style>' + CSS + '</style></head><body><nav>' + "".join(nav) +

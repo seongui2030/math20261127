@@ -192,9 +192,10 @@ def on_load(request: gr.Request):
     u = current_user(request)
     if not u:
         return view("none", say="## 로그인이 필요해요\n[로그인 화면으로 가기](/login)")
-    c = {"uid": u["uid"], "email": u["email"], "name": u["name"], "role": u["role"]}
+    c = {"uid": u["uid"], "email": u["email"], "name": u["name"], "role": u["role"], "label": u.get("label") or ""}
     cards, any_visible = card_visibility(c)
-    who = f"👤 **{u['name']}** ({ROLE_KO.get(u['role'], u['role'])}) · [로그아웃](/logout)"
+    who_name = (u.get("label") + " " if u.get("label") else "") + u["name"]
+    who = f"👤 **{who_name}** ({ROLE_KO.get(u['role'], u['role'])}) · [로그아웃](/logout)"
     links = ["[📅 내 기록](/me)"]
     if u["role"] in ("teacher", "admin"):
         links.append("[👩‍🏫 교사 대시보드](/teacher)")
@@ -295,7 +296,7 @@ def on_next(c):
 
 
 def on_again(c):
-    c = {k: v for k, v in (c or {}).items() if k in ("uid", "email", "name", "role")}
+    c = {k: v for k, v in (c or {}).items() if k in ("uid", "email", "name", "role", "label")}
     nm = c.get("name", "친구")
     return view("area", ctx=c, say=f"## 또 왔구나, {nm}! 👋\n이번엔 어떤 영역을 해 볼까?")
 

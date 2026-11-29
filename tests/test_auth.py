@@ -172,6 +172,17 @@ class TestLoginFlow(unittest.TestCase):
         nocookie = asyncio.run(request(app, "/auth/callback", None, "code=good"))
         self.assertEqual(nocookie["status"], 403)
 
+    def test_class_label(self):
+        self.assertEqual(auth.class_label({"grade": 1, "class_no": 10, "student_no": 25}, "student"), "1학년 10반 25번")
+        self.assertEqual(auth.class_label({"grade": 1, "class_no": 10}, "student"), "1학년 10반")
+        self.assertEqual(auth.class_label({"grade": 1, "class_no": 6}, "teacher"), "1학년 6반 담임")
+        self.assertEqual(auth.class_label({}, "student"), "")
+        self.assertEqual(auth.class_label({"grade": 1, "class_no": 6}, "admin"), "")
+
+    def test_label_survives_cookie(self):
+        tok = auth.sign({"uid": "u", "email": "e", "name": "n", "role": "student", "label": "1학년 3반 7번"}, CFG.secret, 60)
+        self.assertEqual(auth.user_from_cookies({auth.SESSION_COOKIE: tok}, CFG.secret)["label"], "1학년 3반 7번")
+
     def test_no_host_redirect_on_deployed_domain(self):
         cfg = auth.Config(supabase_url="https://x.supabase.co", auth_key="k", service_key="s", secret="s" * 32,
                           base_url="https://user-app.hf.space")

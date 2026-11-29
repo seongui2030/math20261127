@@ -106,7 +106,7 @@ def user_from_cookies(cookies: dict | None, secret: str) -> dict | None:
     body = verify((cookies or {}).get(SESSION_COOKIE), secret)
     if not body or not body.get("uid") or body.get("role") not in ("student", "teacher", "admin"):
         return None
-    return {k: body.get(k) for k in ("uid", "email", "name", "role")}
+    return {k: body.get(k) for k in ("uid", "email", "name", "role", "label")}
 
 
 # ---------------------------------------------------------------- PKCE
@@ -168,12 +168,24 @@ def _rest_get(cfg: Config, path: str, http) -> list:
     return data
 
 
+def class_label(row: dict, role: str) -> str:
+    """화면에 이름 앞에 붙일 학급 표시. 학생: '1학년 10반 25번', 교사: '1학년 10반 담임'. 학급 정보가 없으면 빈 글자."""
+    g, c, n = row.get("grade"), row.get("class_no"), row.get("student_no")
+    if not g or not c:
+        return ""
+    if role == "student":
+        return f"{g}학년 {c}반" + (f" {n}번" if n else "")
+    if role == "teacher":
+        return f"{g}학년 {c}반 담임"
+    return ""
+
+
 def login_user(cfg: Config, code: str, verifier: str, http=http_json) -> dict:
     """code 를 사용자로 바꾸고, 허용 명단·역할을 확인해 세션에 담을 정보를 돌려준다."""
     user = exchange_code(cfg, code, verifier, http)
     email = str(user["email"]).strip().lower()
     quoted = urllib.parse.quote(email, safe="")
-    allowed = _rest_get(cfg, f"allowed_users?email=eq.{quoted}&active=eq.true&select=email,role", http)
+    allowed = _rest_get(cfg, f"allowed_users?email=eq.{quoted}&active=eq.true&select=email,role,grade,class_no,student_no", http)
     if not allowed:
         raise AuthError("허용 명단에 없는 계정이에요. 선생님께 등록을 요청해 주세요.", "not_allowed")
     prof = _rest_get(cfg, f"profiles?id=eq.{urllib.parse.quote(str(user['id']), safe='')}&select=id,name,role", http)
@@ -181,4 +193,5 @@ def login_user(cfg: Config, code: str, verifier: str, http=http_json) -> dict:
         raise AuthError("계정 정보를 찾지 못했어요. 선생님께 알려 주세요.", "no_profile")
     p = prof[0]
     role = p.get("role") or allowed[0]["role"]
-    return {"uid": str(user["id"]), "email": email, "name": p.get("name") or email.split("@")[0], "role": role}
+    return {"uid": str(user["id"]), "email": email, "name": p.get("name") or email.split("@")[0], "role": role,
+            "label": class_label(allowed[0], role)}
