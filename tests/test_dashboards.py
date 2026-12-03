@@ -24,6 +24,8 @@ class FakeStore(Store):
                          {"id": "s2", "name": "이둘", "email": "b@x", "class_id": "c1", "student_no": 2}]
         self.rows = [{"student_id": "s1", "day": TODAY, "unit_id": "U1", "qid": f"Q{i}", "phase": "ladder",
                       "correct": True, "level": "low", "answered_at": TODAY + "T12:00"} for i in range(3)]
+        self.ready, self.optins, self.taught, self.class_on = True, set(), {}, True
+        self.optin_set, self.class_set = None, None
 
     def exceptions(self): return set()
     def classes_for(self, user): return self.classes if user["role"] == "admin" or user["uid"] == "t1" else []
@@ -40,6 +42,14 @@ class FakeStore(Store):
                 {"email": "a@x", "name": "김하나", "role": "student", "active": True, "grade": 1, "class_no": 3, "student_no": 1}]
     def set_active(self, email, active): self.active_set.append((email, active)); return True
     def set_role(self, email, role): self.role_set.append((email, role)); return True
+    # 멘토 (db/007)
+    def mentoring_ready(self): return self.ready
+    def mentor_optins(self, uids): return {u for u in uids if u in self.optins}
+    def taught_counts(self, uids): return {u: n for u, n in self.taught.items() if u in uids}
+    def learned_count(self, uid): return 0
+    def class_mentoring_on(self, cid): return self.class_on
+    def set_mentor_optin(self, uid, on): self.optin_set = (uid, on); return True
+    def set_class_mentoring(self, cid, on, by): self.class_set = (cid, on, by); return True
 
 
 def cookie_for(uid, role, email="x@x"):
@@ -47,8 +57,8 @@ def cookie_for(uid, role, email="x@x"):
     return {auth.SESSION_COOKIE: tok}
 
 
-def make_app(store):
-    app = Starlette(routes=[Route(p, fn, methods=m) for p, fn, m in dashboards.routes(CFG, store)])
+def make_app(store, on_mentor_change=None):
+    app = Starlette(routes=[Route(p, fn, methods=m) for p, fn, m in dashboards.routes(CFG, store, on_mentor_change)])
     return Guard(app, secret=CFG.secret)
 
 
@@ -105,8 +115,10 @@ class TestDashboards(unittest.TestCase):
     def test_student_page_shows_goal_met(self):
         r = run(call(self.app, "/me", cookies=self.stu))
         self.assertEqual(r["status"], 200)
-        self.assertIn("3/3", r["text"])
+        self.assertIn("<b>3문제</b><span>오늘 푼 문제 (목표 3)</span>", r["text"])
         self.assertIn("목표 달성", r["text"])
+        self.assertNotIn("멘토로 나설게요", r["text"])
+        self.assertNotIn("이둘", r["text"])
 
     def test_student_cannot_open_teacher_or_admin(self):
         for p in ("/teacher", "/admin"):
@@ -196,6 +208,102 @@ class TestDashboards(unittest.TestCase):
         r = run(call(self.app, "/me", cookies=self.stu))
         self.assertEqual(r["status"], 503)
         self.assertIn("불러오지 못했어요", r["text"])
+
+    def test_student_page_shows_belts_and_mentor_card(self):
+        self.store.rows = [{"student_id": "s1", "day": TODAY, "unit_id": "U1", "qid": f"H{i}", "phase": "ladder",
+                            "correct": True, "level": "high", "answered_at": TODAY + "T12:00"} for i in range(5)]
+        self.store.taught = {"s1": 3}
+        r = run(call(self.app, "/me", cookies=self.stu))
+        self.assertEqual(r["status"], 200)
+        self.assertIn("belt-black", r["text"])
+        self.assertIn("검은띠 2단", r["text"])
+        self.assertIn("멘토로 나설게요", r["text"])
+
+        self.store.optins = {"s1"}
+        r = run(call(self.app, "/me", cookies=self.stu))
+        self.assertIn("신청함", r["text"])
+        self.assertIn("멘토 신청 끄기", r["text"])
+
+        self.store.ready = False
+        r = run(call(self.app, "/me", cookies=self.stu))
+        self.assertEqual(r["status"], 200)
+        self.assertNotIn("가르치며 배우기", r["text"])
+
+    def test_me_mentor_toggle_and_security(self):
+        changes = []
+        app = make_app(self.store, on_mentor_change=changes.append)
+        r = run(call(app, "/me/mentor", "POST", form={"on": "1"}))
+        self.assertEqual((r["status"], r["loc"]), (303, "/login"))
+        r = run(call(app, "/me/mentor", "POST", self.stu, {"on": "1"}, origin="https://evil.example"))
+        self.assertEqual(r["status"], 403)
+        r = run(call(app, "/me/mentor", "POST", self.stu, {"on": "1"}))
+        self.assertEqual(r["status"], 303)
+        self.assertIn("mentor_on", r["loc"])
+        self.assertEqual(self.store.optin_set, ("s1", True))
+        self.assertEqual(changes, [None])
+        r = run(call(app, "/me/mentor", "POST", self.stu, {"on": "0"}))
+        self.assertIn("mentor_off", r["loc"])
+        self.assertEqual(self.store.optin_set, ("s1", False))
+
+        from app.store import StoreError
+        def boom(*a, **k):
+            raise StoreError("x")
+        self.store.set_mentor_optin = boom
+        r = run(call(app, "/me/mentor", "POST", self.stu, {"on": "1"}))
+        self.assertIn("mentor_bad", r["loc"])
+
+    def test_teacher_shows_belts_and_mentoring_table(self):
+        self.store.rows = [{"student_id": "s1", "day": TODAY, "unit_id": "U1", "qid": f"H{i}", "phase": "ladder",
+                            "correct": True, "level": "high", "answered_at": TODAY + "T12:00"} for i in range(5)]
+        self.store.rows += [{"student_id": "s2", "day": TODAY, "unit_id": "U1", "qid": "Q9", "phase": "ladder",
+                             "correct": False, "level": "low", "answered_at": TODAY + "T12:01"},
+                            {"student_id": "s2", "day": TODAY, "unit_id": "U1", "qid": "Q9", "phase": "retry",
+                             "correct": False, "level": "low", "answered_at": TODAY + "T12:02"}]
+        self.store.optins = {"s1"}
+        self.store.taught = {"s1": 3}
+        r = run(call(self.app, "/teacher", cookies=self.tea))
+        self.assertEqual(r["status"], 200)
+        self.assertIn("⬛1", r["text"])
+        self.assertIn("김하나 ✋ 검은띠 2단", r["text"])
+        self.assertIn("이둘(1)", r["text"])
+        self.assertIn("켜짐", r["text"])
+
+        self.store.optins = set()
+        self.store.class_on = False
+        r = run(call(self.app, "/teacher", cookies=self.tea))
+        self.assertIn("김하나 검은띠 2단", r["text"])
+        self.assertNotIn("✋ 검은띠", r["text"])
+        self.assertIn("꺼짐", r["text"])
+
+        self.store.ready = False
+        r = run(call(self.app, "/teacher", cookies=self.tea))
+        self.assertIn("db/007_mentoring.sql", r["text"])
+
+    def test_teacher_mentoring_toggle_and_security(self):
+        changes = []
+        app = make_app(self.store, on_mentor_change=changes.append)
+        r = run(call(app, "/teacher/mentoring", "POST", form={"class_id": "c1", "on": "0"}))
+        self.assertEqual((r["status"], r["loc"]), (303, "/login"))
+        self.assertEqual(run(call(app, "/teacher/mentoring", "POST", self.stu, {"class_id": "c1", "on": "0"}))["status"], 403)
+        self.assertEqual(run(call(app, "/teacher/mentoring", "POST", self.tea, {"class_id": "c99", "on": "0"}))["status"], 403)
+        self.assertEqual(run(call(app, "/teacher/mentoring", "POST", self.tea, {"class_id": "c1", "on": "0"},
+                                  origin="https://evil.example"))["status"], 403)
+        r = run(call(app, "/teacher/mentoring", "POST", self.tea, {"class_id": "c1", "on": "0"}))
+        self.assertEqual(r["status"], 303)
+        self.assertIn("class_off", r["loc"])
+        self.assertEqual(self.store.class_set, ("c1", False, "t1"))
+        self.assertEqual(changes, ["c1"])
+
+    def test_teacher_student_shows_unit_belts(self):
+        self.store.rows = [{"student_id": "s1", "day": TODAY, "unit_id": "U01", "qid": f"H{i}", "phase": "ladder",
+                            "correct": True, "level": "high", "answered_at": TODAY + "T12:00"} for i in range(5)]
+        self.store.taught = {"s1": 3}
+        r = run(call(self.app, "/teacher/student", cookies=self.tea, query="id=s1"))
+        self.assertEqual(r["status"], 200)
+        self.assertIn("멘토로 가르친 횟수 3회", r["text"])
+        self.assertIn("검은띠 2단", r["text"])
+        self.assertIn("belt-black", r["text"])
+        self.assertEqual(r["text"].count("다항식의 연산"), 2)
 
 
 if __name__ == "__main__":

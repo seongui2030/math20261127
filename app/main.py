@@ -25,7 +25,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import gradio as gr  # noqa: E402
 
+import time  # noqa: E402
+from datetime import timedelta  # noqa: E402
+
 from app import auth  # noqa: E402
+from app import belts as B  # noqa: E402
 from app.data_source import load_areas, load_questions, load_units, visible_for  # noqa: E402
 from app.engine import LEVEL_KO, LEVELS, Pool, to_latex  # noqa: E402
 from app.images import load_stack  # noqa: E402
@@ -166,6 +170,11 @@ with gr.Blocks(**_blocks_kwargs) as demo:
         submit_btn = gr.Button("제출", variant="primary", elem_classes="big")
         result_md = gr.Markdown(latex_delimiters=LATEX, elem_classes="solution")
         sol_img = gr.Image(type="pil", label="해설 그림", interactive=False, visible=False)
+        # 멘토 연결: 반복 오답이 된 순간, 같은 반의 이 단원 검은띠(멘토 신청한 친구)를 보여 준다
+        with gr.Column(visible=False) as mentor_col:
+            mentor_md = gr.Markdown("")
+            mentor_pick = gr.Radio(choices=[], label="누구에게 배웠나요?", visible=False)
+            mentor_btn = gr.Button("🙏 이 친구에게 배웠어요", visible=False, elem_classes="big")
         next_btn = gr.Button("다음 문제", visible=False, elem_classes="big")
 
     # 5. 결과
@@ -176,7 +185,8 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 STEPS = {"welcome": welcome_col, "area": area_col, "unit": unit_col, "level": level_col,
          "quiz": quiz_col, "summary": summary_col}
 ALL = [ctx, who_md, say, msg, *STEPS.values(), *unit_groups.values(), *area_btns.values(), *unit_btns.values(),
-       q_md, q_img, radio, checks, text, pad_col, preview_md, submit_btn, result_md, sol_img, next_btn, summary_md]
+       q_md, q_img, radio, checks, text, pad_col, preview_md, submit_btn, result_md, sol_img, next_btn, summary_md,
+       mentor_col, mentor_md, mentor_pick, mentor_btn]
 
 
 def view(step: str, area: str | None = None, **kw) -> dict:
@@ -186,7 +196,8 @@ def view(step: str, area: str | None = None, **kw) -> dict:
     out[msg] = ""
     names = {"ctx": ctx, "who": who_md, "say": say, "msg": msg, "q_md": q_md, "radio": radio, "checks": checks,
              "text": text, "pad": pad_col, "preview": preview_md, "q_img": q_img, "sol_img": sol_img,
-             "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md}
+             "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md,
+             "mentor": mentor_col, "mentor_md": mentor_md, "mentor_pick": mentor_pick, "mentor_btn": mentor_btn}
     for k, v in kw.items():
         out[names[k]] = v
     return out
@@ -301,7 +312,7 @@ def render_question(c):
                 radio=gr.update(choices=labels, value=None, visible=mc and not info["multi"]),
                 checks=gr.update(choices=labels, value=[], visible=mc and info["multi"]),
                 text=gr.update(value="", visible=not mc), pad=_vis(not mc), preview="",
-                submit=gr.update(visible=True, interactive=True), result="", next=_vis(False))
+                submit=gr.update(visible=True, interactive=True), result="", next=_vis(False), mentor=_vis(False))
 
 
 def pick_level(lv, c):
@@ -329,9 +340,85 @@ def on_submit(radio_v, checks_v, text_v, c):
         STORE.log_answer(c["uid"], c["st"].get("sid", ""), c["st"]["session"].unit_id, e["qid"], e["phase"],
                          e["level"], e["correct"], res["done"])
     spic = load_stack(res["reveal"].get("solution_figure_paths"))
-    return {msg: "", submit_btn: gr.update(interactive=False), result_md: format_result_md(res),
-            sol_img: gr.update(value=spic, visible=spic is not None),
-            next_btn: gr.update(visible=True, value="결과 보기" if res["done"] else "다음 문제")}
+    out = {msg: "", submit_btn: gr.update(interactive=False), result_md: format_result_md(res),
+           sol_img: gr.update(value=spic, visible=spic is not None),
+           next_btn: gr.update(visible=True, value="결과 보기" if res["done"] else "다음 문제")}
+    sess = c["st"]["session"]
+    last = sess.log[-1] if sess.log else {}
+    if last and not last["correct"] and last["qid"] in sess.stuck:          # 방금 '반복 오답'이 됨
+        out.update(mentor_offer(c, sess.unit_id, last["qid"]))
+    return out
+
+
+# ------------------------------------------------------------------ 멘토 연결 (db/007_mentoring.sql)
+_MENTOR_CACHE: dict[str, tuple[float, dict]] = {}      # 학급 id -> (시각, 단원별 멘토 표)
+MENTOR_TTL = 600                                       # 10분 동안 학급 명단·기록 조회를 다시 쓰지 않음
+
+
+def clear_mentor_cache(cid: str | None = None) -> None:
+    """교사·학생 화면에서 멘토 설정이 바뀌면 학급 캐시를 즉시 비운다."""
+    if cid:
+        _MENTOR_CACHE.pop(cid, None)
+    else:
+        _MENTOR_CACHE.clear()
+
+
+def class_mentor_view(c: dict) -> dict:
+    """이 학생 학급의 단원별 멘토 표 (멘토 기능이 꺼져 있거나 표가 없으면 빈 dict)."""
+    if STORE is None or c.get("role") != "student" or not c.get("uid") or not c.get("email"):
+        return {}
+    from app.store import StoreError, today_kst
+    try:
+        classes = STORE.classes_for({"role": "student", "email": c["email"]})
+        if not classes:
+            return {}
+        cid = classes[0]["id"]
+        hit = _MENTOR_CACHE.get(cid)
+        if hit and time.time() - hit[0] < MENTOR_TTL:
+            return hit[1]
+        view = {}
+        if STORE.mentoring_ready() and STORE.class_mentoring_on(cid):
+            students = STORE.students_of([cid])
+            ids = [s["id"] for s in students]
+            rows = STORE.answers_of_many(ids, today_kst() - timedelta(days=365))
+            view = B.class_view(students, rows, STORE.mentor_optins(ids), STORE.taught_counts(ids))
+        _MENTOR_CACHE[cid] = (time.time(), view)
+        return view
+    except StoreError:
+        return {}
+
+
+def mentor_offer(c: dict, unit_id: str, qid: str) -> dict:
+    """반복 오답이 된 문제 아래에 멘토 안내를 붙인다. 교사·관리자 시험 풀이에는 보이지 않는다."""
+    if c.get("role") != "student":
+        return {}
+    mentors = B.mentors_for(class_mentor_view(c), unit_id, c.get("uid"))
+    if not mentors:
+        return {mentor_col: _vis(True), mentor_pick: gr.update(visible=False), mentor_btn: gr.update(visible=False),
+                mentor_md: "🤔 **이 문제는 여러 번 틀렸어요.** 쉬는 시간에 선생님이나 친구에게 물어보고 같이 풀어 봐요!"}
+    opts = {m["id"]: m["name"] for m in mentors}
+    choices = [(f"{m['name']} ({m['label']})", m["id"]) for m in mentors]
+    c["mentor_opts"], c["mentor_q"] = opts, [unit_id, qid]
+    names = ", ".join(f"**{lbl}**" for lbl, _ in choices)
+    return {ctx: c, mentor_col: _vis(True),
+            mentor_md: "🥋 **이 문제는 여러 번 틀렸어요. 같은 반 멘토에게 물어볼까요?**  \n이 단원 멘토: " + names +
+                       "  \n같이 풀어 본 뒤, 배운 친구를 골라 아래 버튼을 눌러 주세요.",
+            mentor_pick: gr.update(choices=choices, value=None, visible=True),
+            mentor_btn: gr.update(visible=True, interactive=True)}
+
+
+def on_mentor(pick, c):
+    c = dict(c or {})
+    name = (c.get("mentor_opts") or {}).get(pick)
+    if not pick or not name:
+        return {msg: "⚠️ 배운 친구를 먼저 골라 주세요."}
+    unit_id, qid = (c.get("mentor_q") or [None, None])
+    if not unit_id:
+        return {msg: "⚠️ 단원 정보를 찾을 수 없어요."}
+    ok = STORE is not None and STORE.log_mentoring(pick, c.get("uid"), unit_id, qid)
+    done = f"🙏 고마워요! **{name}** 에게 배운 것을 기록했어요. 가르친 친구의 멘토 단이 올라가요." if ok \
+        else "기록하지 못했어요. 잠시 뒤 다시 눌러 주세요."
+    return {msg: "", mentor_md: done, mentor_pick: gr.update(visible=not ok), mentor_btn: gr.update(visible=not ok)}
 
 
 def answer_preview(v):
@@ -375,6 +462,7 @@ with demo:  # 버튼 연결은 반드시 Blocks 안에서 해야 합니다
     clear_btn.click(lambda v: "", [text], [text])
     text.change(answer_preview, [text], [preview_md])
     next_btn.click(on_next, [ctx], ALL)
+    mentor_btn.click(on_mentor, [mentor_pick, ctx], ALL)
     again_btn.click(on_again, [ctx], ALL)
 
 

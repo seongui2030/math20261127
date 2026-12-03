@@ -85,7 +85,7 @@ class Store:
             return []
         ids = ",".join(urllib.parse.quote(u) for u in uids)
         return self.get_all(f"answer_log?student_id=in.({ids})&day=gte.{since.isoformat()}"
-                            "&select=student_id,day,unit_id,qid,phase,correct,answered_at&order=answered_at.asc")
+                            "&select=student_id,day,unit_id,qid,phase,level,correct,answered_at&order=answered_at.asc")
 
     def answers_all(self, since: date) -> list:
         return self.get_all(f"answer_log?day=gte.{since.isoformat()}"
@@ -169,6 +169,64 @@ class Store:
         return self.get(f"counseling_notes?student_id=in.({ids})&follow_up_on=lte.{on_or_before.isoformat()}"
                         "&select=student_id,reason,follow_up_on&order=follow_up_on.asc&limit=200")
 
+    # ---------------------------------------------------------- 멘토 (db/007_mentoring.sql)
+    #   표가 아직 없으면(SQL 실행 전) 조회는 '꺼짐/0' 으로, 쓰기는 False 로 돌려준다. 풀이·대시보드는 그대로 동작.
+    def _try_get(self, path: str, default):
+        try:
+            return self.get(path)
+        except StoreError:
+            return default
+
+    def mentor_optins(self, uids: list[str]) -> set[str]:
+        uids = [u for u in uids if u and not u.startswith("pending:")]
+        if not uids:
+            return set()
+        ids = ",".join(urllib.parse.quote(u) for u in uids)
+        rows = self._try_get(f"mentor_optin?student_id=in.({ids})&opt_in=eq.true&select=student_id&limit=1000", [])
+        return {r["student_id"] for r in rows}
+
+    def set_mentor_optin(self, uid: str, on: bool) -> bool:
+        return self.send("POST", "mentor_optin?on_conflict=student_id",
+                         {"student_id": uid, "opt_in": bool(on), "updated_at": datetime.now(timezone.utc).isoformat()},
+                         prefer="resolution=merge-duplicates,return=minimal")
+
+    def class_mentoring_on(self, class_id: str) -> bool:
+        """학급 멘토 연결이 켜져 있는지. 설정이 없거나 표가 없으면 켜짐(True), 표가 없으면 아래 mentoring_ready 가 False."""
+        rows = self._try_get(f"class_settings?class_id=eq.{urllib.parse.quote(class_id)}&select=mentoring_on", [])
+        return bool(rows[0]["mentoring_on"]) if rows else True
+
+    def mentoring_ready(self) -> bool:
+        """007 SQL 을 실행했는지 (멘토 표를 읽을 수 있는지)."""
+        return self._try_get("mentoring_log?select=id&limit=1", None) is not None
+
+    def set_class_mentoring(self, class_id: str, on: bool, by: str) -> bool:
+        return self.send("POST", "class_settings?on_conflict=class_id",
+                         {"class_id": class_id, "mentoring_on": bool(on), "updated_by": by,
+                          "updated_at": datetime.now(timezone.utc).isoformat()},
+                         prefer="resolution=merge-duplicates,return=minimal")
+
+    def log_mentoring(self, mentor_id: str, mentee_id: str, unit_id: str, qid: str | None) -> bool:
+        if not mentor_id or mentor_id == mentee_id:
+            return False
+        return self.send("POST", "mentoring_log", {"mentor_id": mentor_id, "mentee_id": mentee_id,
+                                                   "unit_id": unit_id, "qid": qid})
+
+    def taught_counts(self, uids: list[str]) -> dict[str, int]:
+        """멘토로 가르친 횟수 {학생 id: 횟수}."""
+        uids = [u for u in uids if u and not u.startswith("pending:")]
+        if not uids:
+            return {}
+        ids = ",".join(urllib.parse.quote(u) for u in uids)
+        rows = self._try_get(f"mentoring_log?mentor_id=in.({ids})&select=mentor_id&limit=10000", [])
+        out: dict[str, int] = {}
+        for r in rows:
+            out[r["mentor_id"]] = out.get(r["mentor_id"], 0) + 1
+        return out
+
+    def learned_count(self, uid: str) -> int:
+        rows = self._try_get(f"mentoring_log?mentee_id=eq.{urllib.parse.quote(uid)}&select=id&limit=10000", [])
+        return len(rows)
+
     # ---------------------------------------------------------- 관리자: 명단
     def roster(self) -> list:
         return self.get_all("allowed_users?select=email,name,role,grade,class_no,student_no,subject,active,school_year"
@@ -218,9 +276,10 @@ def streak(daily: dict, today: date, exceptions: set[str], goal: int = GOAL) -> 
 
 
 def month_cells(daily: dict, year: int, month: int, today: date, exceptions: set[str], goal: int = GOAL,
-                titles: dict | None = None, since: date | None = None) -> list[list[dict]]:
-    """달력 한 달: 주 단위 목록(일요일 시작). 칸은 {'day': 날짜번호 또는 0, 'state': 상태, 'n': 푼 수}
-    state: empty(달 밖) / done(목표 달성) / some(조금 풀었음) / miss(지난 평일에 안 풂) / off(주말·행사) / future / today"""
+                titles: dict | None = None, since: date | None = None, belts: dict | None = None) -> list[list[dict]]:
+    """달력 한 달: 주 단위 목록(일요일 시작). 칸은 {'day': 날짜번호 또는 0, 'state': 상태, 'n': 푼 수, 'belt'?: 오늘의 띠}
+    state: empty(달 밖) / done(목표 달성) / some(조금 풀었음) / miss(지난 평일에 안 풂) / off(주말·행사) / future / today
+    belts: {'2026-12-03': 'yellow'|'blue'|'black'} (app.belts.day_belts) — 있으면 칸에 'belt' 를 붙인다."""
     weeks = []
     for week in calendar.Calendar(firstweekday=6).monthdayscalendar(year, month):
         row = []
@@ -247,6 +306,8 @@ def month_cells(daily: dict, year: int, month: int, today: date, exceptions: set
             cell = {"day": num, "state": st, "n": n}
             if titles and d.isoformat() in titles:
                 cell["title"] = titles[d.isoformat()]
+            if belts and d.isoformat() in belts:
+                cell["belt"] = belts[d.isoformat()]
             row.append(cell)
         weeks.append(row)
     return weeks

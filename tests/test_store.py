@@ -44,9 +44,12 @@ class TestAggregates(unittest.TestCase):
 
     def test_month_cells_states(self):
         daily = {"2026-11-23": {"answered": 3}, "2026-11-24": {"answered": 1}}
-        weeks = month_cells(daily, 2026, 11, date(2026, 11, 27), set())
+        weeks = month_cells(daily, 2026, 11, date(2026, 11, 27), set(), belts={"2026-11-23": "blue"})
         flat = {c["day"]: c["state"] for w in weeks for c in w if c["day"]}
+        by_day = {c["day"]: c for w in weeks for c in w if c["day"]}
         self.assertEqual(flat[23], "done")
+        self.assertEqual(by_day[23].get("belt"), "blue")
+        self.assertNotIn("belt", by_day[24])
         self.assertEqual(flat[24], "some")
         self.assertEqual(flat[25], "miss")
         self.assertEqual(flat[28], "off")          # 토
@@ -182,6 +185,43 @@ class TestRosterBased(unittest.TestCase):
         r = class_today(students, [], date(2026, 11, 27), set())[0]
         self.assertTrue(r["pending"])
         self.assertFalse(r["alert"])
+
+
+class TestMentoringStore(unittest.TestCase):
+    def test_mentoring_fallback_when_sql_not_applied(self):
+        db = FakeDB()
+        db.fail = True
+        st = Store(CFG, db)
+        self.assertFalse(st.mentoring_ready())
+        self.assertEqual(st.mentor_optins(["u1"]), set())
+        self.assertTrue(st.class_mentoring_on("1-6"))
+        self.assertEqual(st.taught_counts(["u1"]), {})
+        self.assertEqual(st.learned_count("u1"), 0)
+
+    def test_mentoring_crud_and_counts(self):
+        db = FakeDB()
+        db.tables["mentor_optin"] = [{"student_id": "u1"}]
+        db.tables["class_settings"] = [{"class_id": "1-6", "mentoring_on": False}]
+        db.tables["mentoring_log"] = [{"mentor_id": "u1"}, {"mentor_id": "u1"}, {"mentor_id": "u2"}]
+        st = Store(CFG, db)
+        self.assertTrue(st.mentoring_ready())
+        self.assertEqual(st.mentor_optins(["u1", "pending:x@y"]), {"u1"})
+        self.assertFalse(st.class_mentoring_on("1-6"))
+        self.assertEqual(st.taught_counts(["u1", "u2", "pending:x@y"]), {"u1": 2, "u2": 1})
+        self.assertEqual(st.learned_count("u1"), 3)
+
+        self.assertTrue(st.set_mentor_optin("u1", True))
+        self.assertTrue(st.set_class_mentoring("1-6", True, "t1"))
+        self.assertFalse(st.log_mentoring("u1", "u1", "U1", "Q1"))
+        self.assertTrue(st.log_mentoring("u1", "u2", "U1", "Q1"))
+
+    def test_answers_select_level(self):
+        db = FakeDB()
+        st = Store(CFG, db)
+        st.answers_of("u1", date(2026, 11, 1))
+        st.answers_of_many(["u1"], date(2026, 11, 1))
+        self.assertIn("level", db.calls[0][1])
+        self.assertIn("level", db.calls[1][1])
 
 
 if __name__ == "__main__":

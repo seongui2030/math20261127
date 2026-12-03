@@ -128,6 +128,17 @@ def load_units(with_questions: set | None = None) -> list[dict]:
             for u in _yaml()["units"] if u.get("pilot") or u["id"] in extra]
 
 
+_UNIT_NAMES: dict | None = None
+
+
+def unit_names() -> dict[str, str]:
+    """{'U20': '순열과 조합', ...} 대시보드용 (한 번 읽어 둠)"""
+    global _UNIT_NAMES
+    if _UNIT_NAMES is None:
+        _UNIT_NAMES = {u["id"]: u["name"] for u in _yaml()["units"]}
+    return _UNIT_NAMES
+
+
 def load_areas() -> list[dict]:
     """영역 카드용. [{'id','name'}...] (sort_order 순)"""
     return [{"id": a["id"], "name": a["name"]} for a in sorted(_yaml()["areas"], key=lambda a: a["sort_order"])]
