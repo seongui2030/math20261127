@@ -48,3 +48,4 @@ desktop.ini
 #    다시 만들기: python tools/review/aihub_ov_all.py && python scripts/21_aihub_fix.py
 #    (aihub_ov_all.py 는 문항 내용이 없는 실행 도구라 올려도 됨)
 tools/review/aihub_ov_batch*.py
+tools/review/aihub_b_ov*.py

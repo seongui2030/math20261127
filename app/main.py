@@ -7,7 +7,7 @@
 흐름: (개발용만: 이름 입력) → 영역 카드 → 단원 카드 → 난이도 카드 → 문제 풀이 → 결과
 
 환경변수 (모두 선택):
-    DATA_SOURCE=local|supabase   기본 local (data/aihub_normalized/aihub_A.jsonl)
+    DATA_SOURCE=local|supabase   기본 local (DB 와 같은 적재 파일: AI Hub 보정본 + EBSi 고1·고2·고3)
     LOCAL_QUESTIONS=<jsonl 경로>
     SUPABASE_URL, SUPABASE_SERVICE_KEY   DATA_SOURCE=supabase 일 때 (서버에서만, HF Secrets 권장)
     STUDENT_POOL=draft           학생에게도 검수 전(draft) 문항을 보여 줌 (기본: 이용 허락 확인된 published 만)
@@ -71,6 +71,12 @@ CSS = """
 @media (max-width: 640px) { .cards > * { flex: 1 1 100% !important; } }
 .mathpad { flex-wrap: wrap !important; gap: 6px !important; }
 .mathpad button { font-size: 1.1rem; min-height: 44px; }
+/* 해설: 문제마다 블록 수식(\[ \])·수식 속 한글(\text)·표가 섞여 글꼴·크기가 달라지지 않게 본문과 같게 맞춘다 */
+.solution, .solution p, .solution li, .solution td, .solution th { font-size: 1.05rem !important; line-height: 1.75 !important; }
+.solution .katex { font-size: 1.05em !important; }
+.solution .katex-display { margin: 0.35em 0 !important; text-align: left !important; overflow-x: auto; overflow-y: hidden; }
+.solution .katex-display > .katex { text-align: left !important; }
+.solution .katex .text, .solution .katex .textrm, .solution .katex .mord.text { font-family: inherit !important; }
 """
 
 
@@ -154,7 +160,7 @@ with gr.Blocks(**_blocks_kwargs) as demo:
                 clear_btn = gr.Button("모두 지우기", size="sm")
             preview_md = gr.Markdown("", latex_delimiters=LATEX)
         submit_btn = gr.Button("제출", variant="primary", elem_classes="big")
-        result_md = gr.Markdown(latex_delimiters=LATEX)
+        result_md = gr.Markdown(latex_delimiters=LATEX, elem_classes="solution")
         sol_img = gr.Image(type="pil", label="해설 그림", interactive=False, visible=False)
         next_btn = gr.Button("다음 문제", visible=False, elem_classes="big")
 
@@ -253,7 +259,10 @@ def pick_area(aid, c):
 
 def pick_unit(uid, c):
     c = dict(c or {}, unit=uid)
-    return view("level", ctx=c, say=f"## {unit_name(uid)} 🙌\n좋은 선택이야! 어느 난이도부터 시작해 볼까?")
+    n = T(c).pool.counts(uid)                         # 이 사용자에게 실제로 나오는 문항 수
+    counts = f"하: {n['low']}, 중: {n['mid']}, 상: {n['high']}"
+    return view("level", ctx=c, say=f"## {unit_name(uid)} 🙌 &nbsp; <small>{counts}</small>\n"
+                                    "좋은 선택이야! 어느 난이도부터 시작해 볼까?")
 
 
 def back_area(c):

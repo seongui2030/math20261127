@@ -1,6 +1,8 @@
 """문항·단원 불러오기. 두 가지 방식을 지원합니다.
 
-  local     : data/aihub_normalized/aihub_A.jsonl 파일에서 읽음 (기본값, 키·인터넷 불필요)
+  local     : DB 에 넣은 것과 같은 적재 파일에서 읽음 (기본값, 키·인터넷 불필요)
+              AI Hub 보정본(aihub_A_fixed.jsonl, 없으면 aihub_A.jsonl) + EBSi 고1·고2·고3(data/ebsi/load/ebsi_h*.jsonl)
+              + AI Hub B 그림 문항(aihub_B_sel.jsonl, 있을 때). LOCAL_QUESTIONS 로 바꿀 수 있음.
   supabase  : questions 표에서 읽음 (환경변수 SUPABASE_URL, SUPABASE_SERVICE_KEY 필요, 서버에서만 사용)
 
 어느 쪽이든 '어떤 문항을 학생에게 보여 줄지'는 여기서 정합니다.
@@ -16,7 +18,11 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_LOCAL = ROOT / "data" / "aihub_normalized" / "aihub_A.jsonl"
+_AIHUB = ROOT / "data" / "aihub_normalized"
+_AIHUB_A = _AIHUB / "aihub_A_fixed.jsonl" if (_AIHUB / "aihub_A_fixed.jsonl").exists() else _AIHUB / "aihub_A.jsonl"
+DEFAULT_LOCAL = ",".join(str(p) for p in [_AIHUB_A, _AIHUB / "aihub_B_sel.jsonl",
+                                          *(ROOT / "data" / "ebsi" / "load" / f"ebsi_h{g}.jsonl" for g in (1, 2, 3))]
+                         if p == _AIHUB_A or p.exists())
 UNITS_YAML = ROOT / "configs" / "curriculum_units.yaml"
 
 COLUMNS = ("id,source,source_ref,grade_code,unit_id,difficulty,qtype,stem_md,choices,"

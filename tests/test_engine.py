@@ -233,5 +233,23 @@ class SessionTests(unittest.TestCase):
         self.assertNotIn("해설", text)
 
 
+class ThinUnitTests(unittest.TestCase):
+    """난이도별로 10개가 안 돼도 단원 전체가 10개 이상이면 풀 수 있다 (얇은 단원)."""
+
+    def test_usable_levels(self):
+        self.assertEqual(make_pool(12, 3, 0).usable_levels("U01"), ["low"])            # 보통 단원은 그대로
+        self.assertEqual(make_pool(3, 7, 3).usable_levels("U01"), ["low", "mid", "high"])
+        self.assertEqual(make_pool(0, 8, 2).usable_levels("U01"), ["mid", "high"])
+        self.assertEqual(make_pool(2, 2, 2).usable_levels("U01"), [])                 # 합계 6개면 카드 없음
+
+    def test_thin_unit_session_runs(self):
+        pool = make_pool(0, 8, 2)
+        s = start_session(pool, "U01", "low")
+        self.assertEqual(s.level, "mid")                                              # 문항 없는 '하' 대신 '중'
+        q, _ = next_question(s, pool, rng=random.Random(1))
+        record_answer(s, pool, "1")
+        self.assertEqual(s.level, "high")                                             # 맞히면 '상'으로
+
+
 if __name__ == "__main__":
     unittest.main()

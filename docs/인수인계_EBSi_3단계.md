@@ -365,3 +365,26 @@ EBSi 전국연합학력평가 고1 수학 문제 PDF(2020~2026, 28회 x 30문항
 - 다시 만들기: `python tools/review/aihub_ov_all.py && python scripts/21_aihub_fix.py`
 - DB 반영(사용자): `06_load_supabase.py --file data\aihub_normalized\aihub_A_fixed.jsonl --refresh --with-solution`(먼저 --dry-run, 이상 없음 확인함)
   그리고 `07_retire_missing.py --file data\aihub_normalized\aihub_A_fixed.jsonl`(미리보기 후 --apply) 로 제외 119개 퇴역.
+
+## 빠진 단원 카드 살리기 (2026-12-03 저녁)
+요청: ① B 세트로 빠진 단원(M17·M22·M23·M24·M26·M33, U11·U19) 채우기 ② 카드 기준 낮추기 ③ 확률과 통계에 U37~U42 카드 ④ 단원 선택 뒤 하·중·상 문항 수 표시.
+- 원인(③): 앱이 DATA_SOURCE 를 안 주면 aihub_A.jsonl(보정 전, AI Hub 만)을 읽었음 → EBSi 고2·고3 단원 카드가 안 생김.
+  `app/data_source.py` 기본값을 DB 와 같은 적재 파일(aihub_A_fixed + aihub_B_sel + ebsi_h1·h2·h3)로 바꿈.
+- ② `app/engine.py` Pool.usable_levels: 난이도별 10개 미만이어도 단원 합계 10개 이상이면 문항 있는 난이도로 풀 수 있게(얇은 단원).
+  기존 단원 동작은 같음. 테스트 ThinUnitTests 추가(25 OK).
+- ④ `app/main.py` pick_unit: 제목 "단원 🙌" 오른쪽에 "하: n, 중: n, 상: n"(보는 사람에게 실제로 나오는 문항 수).
+- ① `scripts/22_aihub_b_figures.py`: B 세트(그림 필요) 대상 단원 1170 -> 912 남김(258 제외: 보기가 그림·해설 없음/깨짐·소문항 묶음·
+  그림 좌표 오류 등). 원본 문항 이미지(D:\AIHub_Data\...\TS_/VS_*.zip.part0)에서 라벨 그림 상자만 잘라
+  `data/aihub_normalized/figures/<학년>_<번호>_<k>.png`(950장, 9.6MB), DB 경로 `aihub/b/<파일>`.
+  원본 이미지 아래에 정답·해설이 찍혀 있어 문항 이미지를 통째로 쓰지 않음. 21 규칙(R1~R6) 적용.
+  자동 점검 경보 135개 손 판정: `tools/review/aihub_b_ov1.py` -> `data/aihub_normalized/review/aihub_b_overrides.jsonl`
+  (해설 계산 오류 000662, 깨진 보기·중복 보기, 이름표 붙은 정답 정리, 정답·해설 충돌로 그림 없이 못 가리는 것 제외).
+  남은 경보는 모두 손으로 본 것(다값 정답 '∠x=…, ∠y=…' 등). 주관식 자기 채점 실패 0, 수식 짝 0.
+- 결과: 모든 영역 카드 빠짐없음(공통 20/20, 수학Ⅰ 8/8, 수학Ⅱ 8/8, 확률과 통계 7/7, 중학교 복습 35/35).
+- 사용자 할 일: ① Storage figures 버킷 aihub/b/ 에 data/aihub_normalized/figures/*.png 업로드
+  ② `06_load_supabase.py --file data\aihub_normalized\aihub_B_sel.jsonl`(먼저 --dry-run; 새 문항 추가, 해설 포함)
+  ③ 이후 07 은 반드시 `--file aihub_A_fixed.jsonl,aihub_B_sel.jsonl` 두 파일(07 이 쉼표 여러 파일 받도록 고침).
+- 다시 만들기: `python tools/review/aihub_b_ov1.py && python scripts/22_aihub_b_figures.py --no-figures`
+- (같은 날 밤) 사용자 확인 결과 반영: HF Space 는 2026-11-29 배포본이라 기호 입력판·얇은 단원·문항 수 표시가 없었음 → `scripts\deploy_hf.ps1` 로 다시 배포 필요.
+  값이 같은 보기(6/10=3/5, 인수분해 순서만 바뀜 등) 중 정답에 걸린 20문항 정리: `tools/review/aihub_ov_batch23.py`(016181·016172 '다시 넣지 않는다' 조건 추가, 016186 해설 반복 문장 제거).
+  해설 칸 글꼴·크기 통일 CSS(`.solution`, app/main.py). A 갱신은 06 --refresh --with-solution 다시 필요.

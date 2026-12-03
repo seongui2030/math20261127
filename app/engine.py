@@ -9,6 +9,7 @@
   2. 사다리: 맞히면 한 단계 위 난이도로, 틀리면 같은 난이도에 머문다. 같은 난이도에서 2번 연속 틀리면 한 단계 내려간다.
   3. 얇은 칸: 그 단원·난이도의 문항이 min_pool(기본 10)개 미만이면 그 난이도로는 올라가지 않고(또는 시작하지 않고)
      가장 가까운 난이도를 쓰며, 교사에게 보일 표시(thin:<난이도>)를 남긴다.
+     단, 모든 난이도가 min_pool 미만이어도 단원 전체가 min_pool 개 이상이면(얇은 단원) 문항이 있는 난이도는 모두 쓴다.
   4. 오답 재도전: 처음 틀린 문제는 다른 문제를 retry_gap(기본 2)개 푼 뒤 다시 낸다. 다시 맞히면 해결,
      max_retry_attempts(기본 2)번 다 틀리면 '반복 오답(stuck)'으로 교사에게 표시하고 더 내지 않는다.
   5. 종료: 오늘 푼 문제가 min_problems(기본 3)개 이상이고 남은 재도전이 없으면 끝. max_problems(기본 8)개면 무조건 끝.
@@ -331,7 +332,13 @@ class Pool:
         return {lv: len(self.cell(unit_id, lv)) for lv in LEVELS}
 
     def usable_levels(self, unit_id: str, rules: Rules = Rules()) -> list[str]:
-        return [lv for lv in LEVELS if len(self.cell(unit_id, lv)) >= rules.min_pool]
+        """풀 수 있는 난이도. 보통은 문항이 min_pool 개 이상인 난이도만.
+        어느 난이도도 min_pool 에 못 미치지만 단원 전체가 min_pool 개 이상이면(얇은 단원) 문항이 있는 난이도를 모두 쓴다."""
+        c = self.counts(unit_id)
+        full = [lv for lv in LEVELS if c[lv] >= rules.min_pool]
+        if full:
+            return full
+        return [lv for lv in LEVELS if c[lv]] if sum(c.values()) >= rules.min_pool else []
 
 
 def _nearest_usable(pool: Pool, unit_id: str, level: str, rules: Rules) -> str | None:
@@ -455,7 +462,7 @@ def record_answer(s: Session, pool: Pool, response: Any) -> dict:
             i = LEVELS.index(s.level)
             if i < 2:
                 nxt = LEVELS[i + 1]
-                if len(pool.cell(s.unit_id, nxt)) >= s.rules.min_pool:
+                if nxt in pool.usable_levels(s.unit_id, s.rules):
                     s.level = nxt
                 else:
                     s.flags.add(f"thin:{nxt}")

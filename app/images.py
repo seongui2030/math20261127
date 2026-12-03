@@ -3,7 +3,7 @@
 어디서 읽는지 (환경변수)
     FIGURE_BASE_URL     설정하면 이 주소 + 경로로 내려받음.
                         예: https://<프로젝트>.supabase.co/storage/v1/object/public/<버킷>
-    (설정 안 하면)      내 PC: 'ebsi/h1/' 로 시작하는 경로를 data/ebsi/figures/ 에서 찾음 (개발·시험용)
+    (설정 안 하면)      내 PC: 'ebsi/h1/' 는 data/ebsi/figures/, 'aihub/b/' 는 data/aihub_normalized/figures/ 에서 찾음 (개발·시험용)
 여러 장이면 세로로 이어 붙인 그림 한 장으로 돌려준다(화면에 Image 하나로 보이게). 못 읽으면 None — 그림이 없어도 풀이는 계속됨.
 """
 from __future__ import annotations
@@ -15,7 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL_MAP = {"ebsi/h1/": ROOT / "data" / "ebsi" / "figures"}
+LOCAL_MAP = {"ebsi/h1/": ROOT / "data" / "ebsi" / "figures",
+             "aihub/b/": ROOT / "data" / "aihub_normalized" / "figures"}     # AI Hub B 그림 문항 (22_aihub_b_figures.py)
 
 
 @lru_cache(maxsize=512)
