@@ -54,14 +54,15 @@ LEVEL_CARD = {"low": "🌱 하\n기본부터 차근차근", "mid": "🌿 중\n�
 AREA_ICON = {"common": "📘", "math1": "📗", "math2": "📙", "stats": "🎲", "middle": "🧩"}
 # 수학 기호 버튼: (버튼 글자, 답 칸에 붙일 글자). 채점 전에 engine.to_latex() 가 LaTeX 로 바꾼다.
 #  '선분'·'순환점'은 앞에 친 글자 위에 붙는다: A → 선분 → B → 선분 = A̅B̅,  0.1 → 순환점 = 0.1̇
-MATH_KEYS = [("√", "√"), ("√( )", "√("), ("분수 /", "/"), ("x²", "²"), ("xⁿ ^", "^"), ("π", "π"),
-             ("(", "("), (")", ")"), ("−", "-"), ("±", "±"), ("×", "×"), ("÷", "÷"),
-             ("≤", "≤"), ("≥", "≥"), ("|절댓값|", "|"), ("선분 A̅B̅", "̅"), ("순환점 0.1̇", "̇"),
-             ("∠ 각", "∠"), ("° 도", "°"), ("℃", "℃"), ("≡ 합동", "≡"), ("∽ 닮음", "∽"),
-             ("△ 삼각형", "△"), ("Δ 델타", "Δ"), ("α", "α"), ("β", "β"), ("γ", "γ"),
-             ("∫ 적분", "∫"), ("lim", "lim")]
+#  6행 5열 순서(왼쪽→오른쪽, 위→아래). 마지막 칸(6행 5열)은 '모두 지우기', 그 아래에 '한 글자 지우기'를 따로 둔다.
+MATH_KEYS = [("−", "-"), ("±", "±"), ("×", "×"), ("÷", "÷"), ("π", "π"),
+             ("√", "√"), ("√( )", "√("), ("/ 분수", "/"), ("x²", "²"), ("xⁿ ^", "^"),
+             ("≤", "≤"), ("≥", "≥"), ("0.1̇ 순환점", "̇"), ("(", "("), (")", ")"),
+             ("∠ 각", "∠"), ("° 도", "°"), ("℃", "℃"), ("|x| 절댓값", "|"), ("A̅B̅ 선분", "̅"),
+             ("≡ 합동", "≡"), ("∽ 닮음", "∽"), ("△ 삼각형", "△"), ("∫ 적분", "∫"), ("lim", "lim"),
+             ("Δ 델타", "Δ"), ("α", "α"), ("β", "β"), ("γ", "γ")]
 
-CSS = """
+CSS = r"""
 .cards { flex-wrap: wrap !important; gap: 12px !important; }
 .cards > * { flex: 1 1 200px !important; min-width: 160px !important; }
 .card button, button.card { min-height: 84px; font-size: 1.1rem; line-height: 1.4; white-space: pre-line;
@@ -69,8 +70,11 @@ CSS = """
 .big button, button.big { min-height: 56px; font-size: 1.1rem; border-radius: 14px; }
 .gradio-container { max-width: 900px !important; margin: auto; }
 @media (max-width: 640px) { .cards > * { flex: 1 1 100% !important; } }
-.mathpad { flex-wrap: wrap !important; gap: 6px !important; }
-.mathpad button { font-size: 1.1rem; min-height: 44px; }
+/* 기호 입력판: 휴대폰에서도 6행 5열로 고정 */
+.mathpad { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 6px !important; }
+.mathpad > * { min-width: 0 !important; width: 100% !important; }
+.mathpad button { font-size: 1.05rem; min-height: 48px; padding: 4px 2px !important; white-space: normal; line-height: 1.15; }
+.mathpad-back button { min-height: 48px; font-size: 1.05rem; }
 /* 해설: 문제마다 블록 수식(\[ \])·수식 속 한글(\text)·표가 섞여 글꼴·크기가 달라지지 않게 본문과 같게 맞춘다 */
 .solution, .solution p, .solution li, .solution td, .solution th { font-size: 1.05rem !important; line-height: 1.75 !important; }
 .solution .katex { font-size: 1.05em !important; }
@@ -153,11 +157,11 @@ with gr.Blocks(**_blocks_kwargs) as demo:
                           placeholder="예: 12, 3/4, 2√3, (1+√5)/2 — 아래 기호 버튼을 눌러도 돼요")
         # 수학 기호 입력기 (주관식일 때만 보임). 누르면 답 칸 끝에 기호가 붙고, 아래에 수식 모양 미리보기가 나온다.
         with gr.Column(visible=False) as pad_col:
-            with gr.Row(elem_classes="mathpad"):
-                pad_btns = [(gr.Button(lbl, size="sm", min_width=48), tok) for lbl, tok in MATH_KEYS]
-            with gr.Row(elem_classes="mathpad"):
+            with gr.Row(elem_classes="mathpad"):                         # 6행 5열 (CSS grid)
+                pad_btns = [(gr.Button(lbl, size="sm", min_width=0), tok) for lbl, tok in MATH_KEYS]
+                clear_btn = gr.Button("모두 지우기", size="sm", min_width=0)  # 6행 5열 칸
+            with gr.Row(elem_classes="mathpad-back"):
                 back_btn = gr.Button("⌫ 한 글자 지우기", size="sm")
-                clear_btn = gr.Button("모두 지우기", size="sm")
             preview_md = gr.Markdown("", latex_delimiters=LATEX)
         submit_btn = gr.Button("제출", variant="primary", elem_classes="big")
         result_md = gr.Markdown(latex_delimiters=LATEX, elem_classes="solution")
