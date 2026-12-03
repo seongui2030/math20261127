@@ -2,7 +2,7 @@
 import random
 import unittest
 
-from app.engine import (Pool, Rules, daily_goal_met, grade, next_question, normalize_answer, parse_choice_set,
+from app.engine import (Pool, Rules, daily_goal_met, grade, next_question, normalize_answer, parse_choice_set, to_latex,
                         public_view, record_answer, start_session, summary)
 
 
@@ -56,10 +56,48 @@ class GradeTests(unittest.TestCase):
         self.assertTrue(grade(q4, "3,7"))
         self.assertFalse(grade(q4, "37"))
 
+    def test_to_latex_conversion(self):
+        cases = {
+            "2√3": r"2\sqrt{3}", "√(x+1)": r"\sqrt{x+1}", "3/4": r"\frac{3}{4}", "x²": "x^{2}",
+            "x^(n+1)": "x^{n+1}", "π/2": r"\frac{\pi}{2}", "∛8": r"\sqrt[3]{8}", "-√2/2": r"-\frac{\sqrt{2}}{2}",
+            "(1+√5)/2": r"\frac{1+\sqrt{5}}{2}", "10⁻³": "10^{-3}", r"\frac{1}{2}": r"\frac{1}{2}",
+            "sqrt(5)": r"\sqrt{5}", "3√2+1": r"3\sqrt{2}+1",
+            "A̅B̅": r"\overline{AB}", "0.1̇": r"0.\dot{1}", "0.1̇2̇": r"0.\dot{1}\dot{2}",
+            "∠x=50°": r"\angle x=50^{\circ}", "7℃": r"7^{\circ}\mathrm{C}", "|x-2|": "|x-2|",
+            "α+β": r"\alpha +\beta", "△ABC≡△DEF": r"\triangle ABC\equiv \triangle DEF", "lim": r"\lim",
+            "∫": r"\int", "Δ": r"\Delta", "3×4÷2": r"3\times 4\div 2",
+        }
+        for s, want in cases.items():
+            self.assertEqual(to_latex(s), want, s)
+
+    def test_short_answer_same_value_different_form(self):
+        sa = lambda a: {"qtype": "short_answer", "answer": a, "accepted_answers": []}
+        ok = [(r"2\sqrt{3}", "√12"), (r"2\sqrt{3}", "2√3"), (r"\frac{\sqrt{3}}{3}", "1/√3"), (r"\frac{\pi}{2}", "π/2"),
+              (r"\frac{1+\sqrt{5}}{2}", "(1+√5)/2"), ("2x+1", "1+2x"), ("x^{2}+2x", "x(x+2)"), ("8", "2³"),
+              (r"\sqrt[3]{2}", "∛2"), (r"3\sqrt{2}", "√18"), ("133", " 133 ")]
+        bad = [(r"\frac{\pi}{2}", "1.57"), (r"3\sqrt{2}", "4.24"), (r"2\sqrt{3}", "2√2"), ("2x+1", "2x-1"),
+               ("133", "134"), (r"\sqrt{2}", "2"), ("5", "x"), ("3", "import os"), ("3", "x.subs(x,3)"),
+               ("3", "exit(3)"), ("1", "a.b")]
+        ok += [("50", "50°"), ("7", "7℃"), (r"\overline{AB}", "A̅B̅"), ("12", "3×4"), ("50", "50")]
+        for a, r in ok:
+            self.assertTrue(grade(sa(a), r), (a, r))
+        for a, r in bad:
+            self.assertFalse(grade(sa(a), r), (a, r))
+
     def test_division_by_zero_is_safe(self):
         q = {"qtype": "short_answer", "answer": "1/0", "accepted_answers": []}
         self.assertTrue(grade(q, "1/0") is True)       # 같은 글자면 정답, 오류는 나지 않음
         self.assertFalse(grade({"qtype": "short_answer", "answer": "2", "accepted_answers": []}, "1/0"))
+
+    def test_inequality_spellings_and_units(self):
+        sa = lambda a: {"qtype": "short_answer", "answer": a, "accepted_answers": []}
+        for r in ("x≥-2", "x>=-2", "x \\ge -2"):
+            self.assertTrue(grade(sa("x \\geq-2"), r), r)
+        self.assertTrue(grade(sa("-3 \\lt x \\leq 4"), "-3<x≤4"))
+        self.assertTrue(grade(sa("12cm"), "12"))
+        self.assertTrue(grade(sa("5개"), "5"))
+        self.assertFalse(grade(sa("12cm"), "13"))
+        self.assertTrue(grade(sa("㉠"), "ㄱ"))
 
     def test_parse_choice_set(self):
         self.assertEqual(parse_choice_set("④"), {4})

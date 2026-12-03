@@ -296,6 +296,11 @@
    "latex": "0",
    "kind": "digit"
   },
+  "E03E": {
+   "latex": "!",
+   "kind": "operator",
+   "note": "팩토리얼(3!=6). 2025_10 해설 16·23번에서 확인"
+  },
   "E042": {
    "latex": "\\%",
    "kind": "symbol"
@@ -320,6 +325,11 @@
   "E048": {
    "latex": "+",
    "kind": "operator"
+  },
+  "E049": {
+   "latex": "[",
+   "kind": "bracket",
+   "note": "큰 대괄호 왼쪽. 2020_06 해설 7번에서 확인"
   },
   "E04B": {
    "latex": "\\{",
@@ -434,6 +444,66 @@
    "latex": "\\parallel",
    "kind": "symbol",
    "note": "평행(∥). Haansoft Batang 글꼴"
+  },
+  "E04A": {
+   "latex": "]",
+   "kind": "bracket",
+   "note": "큰 대괄호 오른쪽. 2020_06 해설 7번에서 확인"
+  },
+  "E0A4": {
+   "latex": "\\theta",
+   "kind": "greek",
+   "note": "세타. 2020_06_hs2 문제 6번에서 확인(π<θ<3/2π)"
+  },
+  "E067": {
+   "latex": "\\sum",
+   "kind": "struct",
+   "note": "시그마(Σ). 위·아래 한계는 2단계에서 좌표로 묶음. 2020_09_hs2 문제 11번"
+  },
+  "E019": {
+   "latex": "Z",
+   "kind": "letter",
+   "note": "대문자 Z. 2021_03_hs2 문제 20번"
+  },
+  "E05B": {
+   "latex": "\\int",
+   "kind": "symbol",
+   "note": "적분(∫). 위·아래 끝은 첨자로 처리. 2023_11_hs2 문제 10번"
+  },
+  "E100": {
+   "latex": "[",
+   "kind": "bracket",
+   "note": "큰 대괄호 왼쪽 위 조각. 2023_11_hs2 문제 29번"
+  },
+  "E103": {
+   "latex": "",
+   "kind": "struct",
+   "note": "큰 대괄호 왼쪽 아래 조각(버림)"
+  },
+  "E102": {
+   "latex": "]",
+   "kind": "bracket",
+   "note": "큰 대괄호 오른쪽 위 조각"
+  },
+  "E105": {
+   "latex": "",
+   "kind": "struct",
+   "note": "큰 대괄호 오른쪽 세로 조각(버림)"
+  },
+  "E104": {
+   "latex": "",
+   "kind": "struct",
+   "note": "큰 대괄호 오른쪽 아래 조각(버림)"
+  },
+  "E0AE": {
+   "latex": "\\sigma",
+   "kind": "greek",
+   "note": "시그마(표준편차). 2021_07_hs3 정규분포 N(m, σ²), 2021_11_hs3 '표준편차가 σ' 로 확인"
+  },
+  "E096": {
+   "latex": "\\sum",
+   "kind": "greek",
+   "note": "시그마(Σ) 제목 글꼴. 2021_03_hs3 해설 7번 '[출제의도] Σ의 성질' 로 확인(한계 없음)"
   }
  },
  "unicode": {
@@ -463,13 +533,19 @@
   "∼": "\\sim",
   "∊": "\\in",
   "∈": "\\in",
+  "∉": "\\notin",
+  "△": "\\triangle",
+  "⊥": "\\perp",
+  "≡": "\\equiv",
+  "·": "\\cdot",
   "∅": "\\emptyset",
   "∣": "|",
-  "ⅰ": "(i)",
-  "ⅱ": "(ii)",
-  "ⅲ": "(iii)",
-  "Ⅰ": "(I)",
-  "Ⅱ": "(II)",
-  "Ⅲ": "(III)"
+  "∞": "\\infty",
+  "∑": "\\sum",
+  "∫": "\\int",
+  "θ": "\\theta",
+  "⊄": "\\not\\subset",
+  "⊅": "\\not\\supset",
+  "∏": "\\Pi"
  }
 }

@@ -27,7 +27,8 @@ import gradio as gr  # noqa: E402
 
 from app import auth  # noqa: E402
 from app.data_source import load_areas, load_questions, load_units, visible_for  # noqa: E402
-from app.engine import LEVEL_KO, LEVELS, Pool  # noqa: E402
+from app.engine import LEVEL_KO, LEVELS, Pool, to_latex  # noqa: E402
+from app.images import load_stack  # noqa: E402
 from app.tutor import (Tutor, format_question_md, format_result_md,  # noqa: E402
                        format_summary_md)
 
@@ -36,8 +37,8 @@ SECRET = os.environ.get("APP_SECRET", "")
 STUDENT_SEES_DRAFT = os.environ.get("STUDENT_POOL") == "draft"
 ROLE_KO = {"student": "학생", "teacher": "교사", "admin": "관리자"}
 
-_UNITS = load_units()
 _ALL_ROWS = load_questions("teacher")                                   # 검수 전 문항 포함 전체
+_UNITS = load_units({r.get("unit_id") for r in _ALL_ROWS})              # 시범 단원 + 문항이 있는 단원
 _STUDENT_ROWS = _ALL_ROWS if STUDENT_SEES_DRAFT else [r for r in _ALL_ROWS if visible_for(r, "student")]
 TUTORS = {"teacher": Tutor(Pool(_ALL_ROWS), _UNITS), "student": Tutor(Pool(_STUDENT_ROWS), _UNITS)}
 AREAS = load_areas()
@@ -51,6 +52,14 @@ LATEX = [{"left": "$$", "right": "$$", "display": True}, {"left": "$", "right": 
 CIRCLED = "①②③④⑤"
 LEVEL_CARD = {"low": "🌱 하\n기본부터 차근차근", "mid": "🌿 중\n조금 더 생각해 보기", "high": "🌳 상\n도전해 볼까?"}
 AREA_ICON = {"common": "📘", "math1": "📗", "math2": "📙", "stats": "🎲", "middle": "🧩"}
+# 수학 기호 버튼: (버튼 글자, 답 칸에 붙일 글자). 채점 전에 engine.to_latex() 가 LaTeX 로 바꾼다.
+#  '선분'·'순환점'은 앞에 친 글자 위에 붙는다: A → 선분 → B → 선분 = A̅B̅,  0.1 → 순환점 = 0.1̇
+MATH_KEYS = [("√", "√"), ("√( )", "√("), ("분수 /", "/"), ("x²", "²"), ("xⁿ ^", "^"), ("π", "π"),
+             ("(", "("), (")", ")"), ("−", "-"), ("±", "±"), ("×", "×"), ("÷", "÷"),
+             ("≤", "≤"), ("≥", "≥"), ("|절댓값|", "|"), ("선분 A̅B̅", "̅"), ("순환점 0.1̇", "̇"),
+             ("∠ 각", "∠"), ("° 도", "°"), ("℃", "℃"), ("≡ 합동", "≡"), ("∽ 닮음", "∽"),
+             ("△ 삼각형", "△"), ("Δ 델타", "Δ"), ("α", "α"), ("β", "β"), ("γ", "γ"),
+             ("∫ 적분", "∫"), ("lim", "lim")]
 
 CSS = """
 .cards { flex-wrap: wrap !important; gap: 12px !important; }
@@ -60,6 +69,8 @@ CSS = """
 .big button, button.big { min-height: 56px; font-size: 1.1rem; border-radius: 14px; }
 .gradio-container { max-width: 900px !important; margin: auto; }
 @media (max-width: 640px) { .cards > * { flex: 1 1 100% !important; } }
+.mathpad { flex-wrap: wrap !important; gap: 6px !important; }
+.mathpad button { font-size: 1.1rem; min-height: 44px; }
 """
 
 
@@ -129,11 +140,22 @@ with gr.Blocks(**_blocks_kwargs) as demo:
     # 4. 풀이
     with gr.Column(visible=False) as quiz_col:
         q_md = gr.Markdown(latex_delimiters=LATEX)
+        q_img = gr.Image(type="pil", label="그림", interactive=False, visible=False)
         radio = gr.Radio(choices=list(CIRCLED), label="답 고르기", visible=False)
         checks = gr.CheckboxGroup(choices=list(CIRCLED), label="답 고르기 (여러 개)", visible=False)
-        text = gr.Textbox(label="답 쓰기", visible=False)
+        text = gr.Textbox(label="답 쓰기", visible=False,
+                          placeholder="예: 12, 3/4, 2√3, (1+√5)/2 — 아래 기호 버튼을 눌러도 돼요")
+        # 수학 기호 입력기 (주관식일 때만 보임). 누르면 답 칸 끝에 기호가 붙고, 아래에 수식 모양 미리보기가 나온다.
+        with gr.Column(visible=False) as pad_col:
+            with gr.Row(elem_classes="mathpad"):
+                pad_btns = [(gr.Button(lbl, size="sm", min_width=48), tok) for lbl, tok in MATH_KEYS]
+            with gr.Row(elem_classes="mathpad"):
+                back_btn = gr.Button("⌫ 한 글자 지우기", size="sm")
+                clear_btn = gr.Button("모두 지우기", size="sm")
+            preview_md = gr.Markdown("", latex_delimiters=LATEX)
         submit_btn = gr.Button("제출", variant="primary", elem_classes="big")
         result_md = gr.Markdown(latex_delimiters=LATEX)
+        sol_img = gr.Image(type="pil", label="해설 그림", interactive=False, visible=False)
         next_btn = gr.Button("다음 문제", visible=False, elem_classes="big")
 
     # 5. 결과
@@ -144,7 +166,7 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 STEPS = {"welcome": welcome_col, "area": area_col, "unit": unit_col, "level": level_col,
          "quiz": quiz_col, "summary": summary_col}
 ALL = [ctx, who_md, say, msg, *STEPS.values(), *unit_groups.values(), *area_btns.values(), *unit_btns.values(),
-       q_md, radio, checks, text, submit_btn, result_md, next_btn, summary_md]
+       q_md, q_img, radio, checks, text, pad_col, preview_md, submit_btn, result_md, sol_img, next_btn, summary_md]
 
 
 def view(step: str, area: str | None = None, **kw) -> dict:
@@ -153,7 +175,8 @@ def view(step: str, area: str | None = None, **kw) -> dict:
     out.update({g: _vis(step == "unit" and aid == area) for aid, g in unit_groups.items()})
     out[msg] = ""
     names = {"ctx": ctx, "who": who_md, "say": say, "msg": msg, "q_md": q_md, "radio": radio, "checks": checks,
-             "text": text, "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md}
+             "text": text, "pad": pad_col, "preview": preview_md, "q_img": q_img, "sol_img": sol_img,
+             "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md}
     for k, v in kw.items():
         out[names[k]] = v
     return out
@@ -253,11 +276,18 @@ def render_question(c):
     labels = list(CIRCLED[:n]) if n else list(CIRCLED)
     mc = info["is_mc"]
     qid_tag = ("  \n`ID: " + str(info["view"]["id"]) + "`") if is_teacher(c) else ""
+    v = info["view"]
+    # 그림이 있으면 그림, 그림은 없지만 표·조립제법 등으로 원본 이미지가 필요한 문항(B등급)이면 문항 전체 이미지
+    pic, pic_label = load_stack(v.get("figure_paths")), "그림"
+    if pic is None and v.get("show_item_image") and v.get("item_image_path"):
+        pic, pic_label = load_stack([v["item_image_path"]]), "원본 문항"
     return view("quiz", ctx=c, say="",
+                q_img=gr.update(value=pic, visible=pic is not None, label=pic_label),
+                sol_img=gr.update(value=None, visible=False),
                 q_md=f"### {info['header']}" + qid_tag + "\n\n" + format_question_md(info),
                 radio=gr.update(choices=labels, value=None, visible=mc and not info["multi"]),
                 checks=gr.update(choices=labels, value=[], visible=mc and info["multi"]),
-                text=gr.update(value="", visible=not mc),
+                text=gr.update(value="", visible=not mc), pad=_vis(not mc), preview="",
                 submit=gr.update(visible=True, interactive=True), result="", next=_vis(False))
 
 
@@ -285,8 +315,21 @@ def on_submit(radio_v, checks_v, text_v, c):
         e = c["st"]["session"].log[-1]
         STORE.log_answer(c["uid"], c["st"].get("sid", ""), c["st"]["session"].unit_id, e["qid"], e["phase"],
                          e["level"], e["correct"], res["done"])
+    spic = load_stack(res["reveal"].get("solution_figure_paths"))
     return {msg: "", submit_btn: gr.update(interactive=False), result_md: format_result_md(res),
+            sol_img: gr.update(value=spic, visible=spic is not None),
             next_btn: gr.update(visible=True, value="결과 보기" if res["done"] else "다음 문제")}
+
+
+def answer_preview(v):
+    """답 칸의 글자를 채점과 같은 규칙(to_latex)으로 바꿔 수식 모양으로 보여 준다."""
+    v = (v or "").strip()
+    if not v:
+        return ""
+    tex = to_latex(v)
+    if not tex or "$" in tex:
+        return ""
+    return f"미리보기: ${tex}$"
 
 
 def on_next(c):
@@ -313,6 +356,11 @@ with demo:  # 버튼 연결은 반드시 Blocks 안에서 해야 합니다
     back_to_area.click(back_area, [ctx], ALL)
     back_to_unit.click(back_unit, [ctx], ALL)
     submit_btn.click(on_submit, [radio, checks, text, ctx], ALL)
+    for _pb, _tok in pad_btns:
+        _pb.click(lambda v, t=_tok: (v or "") + t, [text], [text])
+    back_btn.click(lambda v: (v or "")[:-1], [text], [text])
+    clear_btn.click(lambda v: "", [text], [text])
+    text.change(answer_preview, [text], [preview_md])
     next_btn.click(on_next, [ctx], ALL)
     again_btn.click(on_again, [ctx], ALL)
 

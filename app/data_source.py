@@ -21,6 +21,8 @@ UNITS_YAML = ROOT / "configs" / "curriculum_units.yaml"
 
 COLUMNS = ("id,source,source_ref,grade_code,unit_id,difficulty,qtype,stem_md,choices,"
            "figure_description,figure_path,answer,accepted_answers,solution_md,status,rights_status,source_meta")
+# 005 SQL 을 실행한 DB 에서만 있는 열 (EBSi 그림). 환경변수 SUPABASE_EBSI_COLUMNS=on 이면 함께 읽음
+EBSI_COLUMNS = ",figure_paths,item_image_path"
 
 
 def _finish(row: dict) -> dict:
@@ -36,6 +38,13 @@ def _finish(row: dict) -> dict:
     row["answer_display"] = meta.get("answer_display_md") or row.get("answer")
     if isinstance(row.get("choices"), str):
         row["choices"] = json.loads(row["choices"])
+    # 그림: 문제 그림 목록(figure_paths, 없으면 figure_path 하나), 문항 전체 이미지(표·조립제법 등 B등급), 해설 그림
+    figs = row.get("figure_paths")
+    if isinstance(figs, str):
+        figs = [x.strip().strip('"') for x in figs.strip("{}").split(",") if x.strip()]
+    row["figure_paths"] = list(figs or ([row["figure_path"]] if row.get("figure_path") else []))
+    row["show_item_image"] = bool(meta.get("show_item_image"))
+    row["solution_figure_paths"] = list(meta.get("solution_figure_paths") or [])
     return row
 
 
@@ -50,16 +59,21 @@ visible_for = _visible          # 외부에서 쓰는 이름: visible_for(row, "
 
 
 def load_local(path: Path | None = None, mode: str = "teacher") -> list[dict]:
-    path = Path(path or os.environ.get("LOCAL_QUESTIONS") or DEFAULT_LOCAL)
-    if not path.exists():
-        raise FileNotFoundError(f"문항 파일이 없습니다: {path}")
+    """LOCAL_QUESTIONS 는 파일 하나 또는 쉼표로 여러 개 (예: AI Hub + EBSi 고1·고2 를 함께 시험)"""
+    spec = str(path or os.environ.get("LOCAL_QUESTIONS") or DEFAULT_LOCAL)
     out = []
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                r = _finish(json.loads(line))
-                if _visible(r, mode):
-                    out.append(r)
+    for one in [s.strip() for s in spec.split(",") if s.strip()]:
+        p = Path(one)
+        if not p.is_absolute() and not p.exists():
+            p = ROOT / one
+        if not p.exists():
+            raise FileNotFoundError(f"문항 파일이 없습니다: {p}")
+        with p.open(encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = _finish(json.loads(line))
+                    if _visible(r, mode):
+                        out.append(r)
     return out
 
 
@@ -77,7 +91,8 @@ def load_supabase(mode: str = "teacher", page: int = 1000) -> list[dict]:
         flt = "status=eq.published&rights_status=eq.cleared"
     rows, start = [], 0
     while True:
-        q = f"{url}/rest/v1/questions?select={urllib.parse.quote(COLUMNS, safe=',')}&{flt}&order=id"
+        cols = COLUMNS + (EBSI_COLUMNS if os.environ.get("SUPABASE_EBSI_COLUMNS") == "on" else "")
+        q = f"{url}/rest/v1/questions?select={urllib.parse.quote(cols, safe=',')}&{flt}&order=id"
         req = urllib.request.Request(q, headers=dict(headers, Range=f"{start}-{start + page - 1}",
                                                      **{"Range-Unit": "items"}))
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -98,10 +113,13 @@ def _yaml() -> dict:
     return yaml.safe_load(UNITS_YAML.read_text(encoding="utf-8"))
 
 
-def load_units() -> list[dict]:
-    """pilot 단원만. [{'id','name','level','areas'}...]"""
+def load_units(with_questions: set | None = None) -> list[dict]:
+    """시범 단원(pilot) + 문항이 있는 단원. [{'id','name','level','areas'}...]
+    with_questions: 문항이 들어 있는 단원 id 모음. EBSi 고2·고3(수학Ⅰ·Ⅱ, 확률과 통계)처럼 pilot 이 아니어도
+    문항이 있으면 카드가 생긴다. (AI Hub 만 있을 때는 비시범 단원 문항이 0개라 화면이 지금과 같음)"""
+    extra = set(with_questions or ())
     return [{"id": u["id"], "name": u["name"], "level": u["level"], "areas": list(u.get("areas") or [])}
-            for u in _yaml()["units"] if u.get("pilot")]
+            for u in _yaml()["units"] if u.get("pilot") or u["id"] in extra]
 
 
 def load_areas() -> list[dict]:

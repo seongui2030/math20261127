@@ -71,6 +71,12 @@ def normalize_answer(s: Any) -> str:
     t = _TEXT_CMD.sub(r"\1", t).replace("$", "")
     t = t.replace("\\dfrac", "\\frac").replace("\\tfrac", "\\frac")
     t = _STRIP_CMDS.sub("", t)
+    # 같은 부등호의 여러 표기를 하나로: \geq·>=·≥ -> \ge, \leq·<=·≤ -> \le, \neq -> \ne, \gt -> >, \lt -> <
+    t = re.sub(r"\\geq?(?![a-zA-Z])|>=", r"\\ge ", t)
+    t = re.sub(r"\\leq?(?![a-zA-Z])|<=", r"\\le ", t)
+    t = re.sub(r"\\neq?(?![a-zA-Z])", r"\\ne ", t)
+    t = re.sub(r"\\gt(?![a-zA-Z])", ">", t)
+    t = re.sub(r"\\lt(?![a-zA-Z])", "<", t)
     t = re.sub(r"\s+", "", t)
     t = re.sub(r"^[A-Za-z]=", "", t)              # "x=3" 과 "3" 을 같게 본다
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)  # 1,000 -> 1000 (쉼표로 나열한 답 "3,7" 은 그대로 둔다)
@@ -94,30 +100,198 @@ def _as_fraction(t: str) -> Fraction | None:
     return None
 
 
+# ---------------------------------------------------------------- 학생이 친 수식 -> LaTeX
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+_SYMBOLS = (("π", r"\pi "), ("≤", r"\le "), ("≥", r"\ge "), ("≠", r"\ne "), ("×", r"\times "),
+            ("·", r"\cdot "), ("÷", r"\div "), ("±", r"\pm "), ("∞", r"\infty "),
+            ("°C", r"^{\circ}\mathrm{C}"), ("°", r"^{\circ}"), ("∠", r"\angle "), ("α", r"\alpha "),
+            ("β", r"\beta "), ("γ", r"\gamma "), ("Δ", r"\Delta "), ("△", r"\triangle "), ("≡", r"\equiv "),
+            ("∽", r"\sim "), ("∫", r"\int "))
+_OVERLINE = "̅"      # 앞 글자 위 줄(선분):  A̅B̅ -> \overline{AB}
+_DOTABOVE = "̇"      # 앞 숫자 위 점(순환소수): 0.1̇ -> 0.\dot{1}
+
+
+def _group(s: str, i: int) -> tuple[str, int]:
+    """s[i] 에서 시작하는 '덩어리' 하나를 떼어 낸다: (괄호…), {중괄호…}, \\명령{…}, 숫자(소수), 글자 하나.
+    반환: (덩어리 글자, 다음 위치). 덩어리가 없으면 ("", i)."""
+    if i >= len(s):
+        return "", i
+    ch = s[i]
+    if ch in "({":
+        close = ")" if ch == "(" else "}"
+        depth, j = 0, i
+        while j < len(s):
+            if s[j] == ch:
+                depth += 1
+            elif s[j] == close:
+                depth -= 1
+                if depth == 0:
+                    inner = s[i + 1:j]
+                    return (inner if ch == "(" else inner), j + 1
+            j += 1
+        return s[i + 1:], len(s)
+    if ch == "\\":
+        m = re.match(r"\\[a-zA-Z]+", s[i:])
+        if m:
+            j = i + len(m.group(0))
+            while j < len(s) and s[j] == "{":           # \sqrt{..}, \frac{..}{..} 처럼 인자까지
+                _, j = _group(s, j)
+            return s[i:j], j
+    m = re.match(r"\d+(?:\.\d+)?", s[i:])
+    if m:
+        return m.group(0), i + len(m.group(0))
+    if ch.isalpha():
+        return ch, i + 1
+    return "", i
+
+
+def to_latex(s: Any) -> str:
+    """학생이 키보드·기호 버튼으로 친 수식을 LaTeX 로 바꾼다. (채점 전에 정답과 같은 모양으로 맞추기 위함)
+    예: 2√3 -> 2\\sqrt{3},  √(x+1) -> \\sqrt{x+1},  3/4 -> \\frac{3}{4},  x² -> x^{2},  x^(n+1) -> x^{n+1},
+        π -> \\pi,  ≤ -> \\le,  ∛8 -> \\sqrt[3]{8}.  이미 LaTeX 인 입력(\\frac, \\sqrt)은 그대로 둔다."""
+    t = str(s if s is not None else "").strip()
+    if not t:
+        return ""
+    # 위첨자 숫자(x², 10⁻³)는 NFKC 가 그냥 숫자로 바꿔 버리므로 먼저 ^{…} 로
+    t = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+", lambda m: "^{" + m.group(0).translate(_SUPERSCRIPT) + "}", t)
+    # \uc120\ubd84 \ud45c\uc2dc(\uc55e \uae00\uc790\ub9c8\ub2e4 \ubd99\uc740 \uc717\uc904)\u00b7\uc21c\ud658\uc18c\uc218 \uc810(\uc55e \uc22b\uc790 \uc704 \uc810) \u2014 NFKC \uc804\uc5d0 \ucc98\ub9ac
+    t = re.sub(rf"((?:[A-Za-z]{_OVERLINE})+)", lambda m: r"\overline{" + m.group(1).replace(_OVERLINE, "") + "}", t)
+    t = re.sub(rf"(\d){_DOTABOVE}", r"\\dot{\1}", t)
+    t = unicodedata.normalize("NFKC", t)               # \u2103 -> \u00b0C \ub3c4 \uc5ec\uae30\uc11c
+    t = t.replace("\u2212", "-").replace("\u2013", "-").replace("\u2014", "-").replace("$", "")
+    t = t.replace("\\dfrac", "\\frac").replace("\\tfrac", "\\frac")
+    for a, b in _SYMBOLS:
+        t = t.replace(a, b)
+    t = re.sub(r"(?<![a-zA-Z\\])lim(?![a-zA-Z])", r"\\lim ", t)
+    t = re.sub(r"sqrt\s*\(", "√(", t)
+    out, i = [], 0
+    while i < len(t):                                   # √, ∛, ^ 처리 (뒤 덩어리를 인자로)
+        ch = t[i]
+        if ch in "√∛":
+            j = i + 1
+            while j < len(t) and t[j] == " ":
+                j += 1
+            g, j2 = _group(t, j)
+            if g:
+                out.append((r"\sqrt[3]{" if ch == "∛" else r"\sqrt{") + to_latex(g) + "}")
+                i = j2
+                continue
+        if ch == "^" and i + 1 < len(t) and t[i + 1] != "{":
+            g, j2 = _group(t, i + 1)
+            if g:
+                out.append("^{" + g + "}")
+                i = j2
+                continue
+        out.append(ch)
+        i += 1
+    t = "".join(out)
+    # a/b -> \frac{a}{b} (양쪽이 덩어리 하나일 때만: 숫자, 글자, \sqrt{..}, \pi, 괄호)
+    atom = r"(?:\d+(?:\.\d+)?|[a-zA-Z]|\\pi|\\sqrt(?:\[\d+\])?\{[^{}]*\}|\([^()]*\))"
+    def frac(m):
+        a, b = m.group(1), m.group(2)
+        strip = lambda x: x[1:-1] if x.startswith("(") and x.endswith(")") else x
+        return r"\frac{" + strip(a) + "}{" + strip(b) + "}"
+    prev = None
+    while prev != t:
+        prev = t
+        t = re.sub(rf"(?<![\w\\}}])((?:{atom})+?)\s*/\s*({atom}(?:\^\{{[^{{}}]*\}})?)", frac, t, count=1)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+# ---------------------------------------------------------------- LaTeX -> 값 비교 (sympy, 정확한 계산)
+_SYM_OK = re.compile(r"[0-9a-z+\-*/().,^ ]+")
+
+
+def _latex_to_expr(t: str) -> str | None:
+    """정답·답안의 LaTeX 를 sympy 가 읽을 수 있는 식 글자로. 허용하지 않는 글자가 있으면 None (안전장치)."""
+    s = normalize_answer(t)
+    if not s or len(s) > 80 or any(x in s for x in ("=", "<", ">", "\\le", "\\ge", "\\ne", ",")):
+        return None                                      # 등식·부등식·나열형 답은 값 비교 대상이 아님
+    s = s.replace("\\times", "*").replace("\\cdot", "*").replace("\\div", "/").replace("\\pi", "(pi)")
+    for _ in range(10):                                  # 안쪽부터 \frac, \sqrt 풀기
+        n = re.sub(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"((\1)/(\2))", s)
+        n = re.sub(r"\\sqrt\[(\d+)\]\{([^{}]*)\}", r"((\2)**(1/(\1)))", n)
+        n = re.sub(r"\\sqrt\{([^{}]*)\}", r"(sqrt(\1))", n)
+        n = re.sub(r"\^\{([^{}]*)\}", r"**(\1)", n)
+        if n == s:
+            break
+        s = n
+    s = s.replace("^", "**")
+    check = s.replace("sqrt", "").replace("pi", "")
+    if "\\" in s or "{" in s or "}" in s or not _SYM_OK.fullmatch(check.replace("**", "^")):
+        return None
+    if re.search(r"\*\*\(?\d{3,}", s):                     # 거대한 거듭제곱은 계산하지 않음
+        return None
+    if re.search(r"(?<!\d)\.|\.(?!\d)", s):                 # 점은 소수점(숫자.숫자)만 허용 — a.subs(...) 같은 속성 접근 차단
+        return None
+    if re.search(r"[a-z]{2,}\(", s.replace("sqrt(", "")):     # sqrt 외의 함수 호출 모양 차단
+        return None
+    return s
+
+
+def _sym_equal(a: str, b: str) -> bool:
+    """두 답이 값(식)으로 같은지 sympy 로 정확히 비교. sympy 가 없거나 해석이 안 되면 False (기존 비교만 사용)."""
+    ea, eb = _latex_to_expr(a), _latex_to_expr(b)
+    if ea is None or eb is None:
+        return False
+    try:
+        import sympy
+        from sympy.parsing.sympy_parser import (implicit_multiplication_application, parse_expr, rationalize,
+                                                standard_transformations)
+    except ImportError:
+        return False
+    tr = standard_transformations + (implicit_multiplication_application, rationalize)
+    names = {c: sympy.Symbol(c) for c in "abcdefghjklmnopqrstuvwxyz" if c not in "e"}
+    names.update({"pi": sympy.pi, "sqrt": sympy.sqrt, "e": sympy.Symbol("e")})
+    try:
+        xa = parse_expr(ea, local_dict=names, transformations=tr, evaluate=True)
+        xb = parse_expr(eb, local_dict=names, transformations=tr, evaluate=True)
+        if xa.has(sympy.zoo, sympy.nan) or xb.has(sympy.zoo, sympy.nan):
+            return False
+        return sympy.simplify(xa - xb) == 0
+    except Exception:                                     # 해석·계산 실패는 '다름'으로 본다 (채점이 멈추지 않게)
+        return False
+
+
+_UNITS = (r"(?:[mck]?m(?:\^\{[23]\})?|[mk]?g|m?L|개|명|원|점|권|회|번|분|초|시간|일|장|가지|마리|살|배|쪽|자루|송이"
+          r"|cm|km|mm|kg|cm\^\{2\}|cm\^\{3\}|m\^\{2\}|m\^\{3\})")
+
+
+def _unitless(t: str) -> str:
+    """끝에 붙은 단위는 비교에서 뺀다: 50° = 50, 7℃ = 7, 12cm = 12, 5개 = 5 (숫자·} 뒤에 붙은 단위만)"""
+    t = re.sub(r"\^\{\\circ\}(?:\\mathrm\{C\}|C)?$", "", t)
+    return re.sub(rf"(?<=[\d}}]){_UNITS}$", "", t)
+
+
 def grade(q: dict, response: Any) -> bool:
-    """정답이면 True. 객관식은 번호 집합 비교(복수 정답 포함), 단답형은 표준형·수치 비교."""
+    """정답이면 True. 객관식은 번호 집합 비교(복수 정답 포함).
+    단답형: ① 학생 입력을 LaTeX 로 바꾸고(to_latex) ② 표준형 글자 비교 ③ 분수·소수 수치 비교
+            ④ 근호·π·문자식은 sympy 로 값(식)이 같은지 정확히 비교 (예: 2\\sqrt{3} = \\sqrt{12}). LLM 은 쓰지 않음."""
     if q.get("qtype") == "multiple_choice":
         want = {int(x) for x in str(q.get("answer", "")).split(",") if x.strip().isdigit()}
         got = parse_choice_set(response)
         return bool(want) and got is not None and got == want
-    r = normalize_answer(response)
+    r = normalize_answer(to_latex(response))
     if not r:
         return False
-    rf = _as_fraction(r)
+    rf = _as_fraction(r) or _as_fraction(_unitless(r))
     for cand in [q.get("answer", "")] + list(q.get("accepted_answers") or []):
-        c = normalize_answer(cand)
+        c = normalize_answer(to_latex(cand))
         if not c:
             continue
-        if r == c:
+        if r == c or _unitless(r) == _unitless(c):
             return True
         cf = _as_fraction(c)
         if rf is not None and cf is not None and rf == cf:
+            return True
+        if _sym_equal(r, c):
             return True
     return False
 
 
 # ================================================================ 학생에게 보이는 정보
-PUBLIC_FIELDS = ("id", "qtype", "stem_md", "choices", "figure_description", "figure_path")
+PUBLIC_FIELDS = ("id", "qtype", "stem_md", "choices", "figure_description", "figure_path",
+                 "figure_paths", "item_image_path", "show_item_image")     # 문제 그림·문항 이미지(정답 없음)
 
 
 def public_view(q: dict) -> dict:
@@ -131,7 +305,8 @@ def reveal(q: dict) -> dict:
     """채점이 끝난 뒤에만 내보내는 정보."""
     return {"answer": q.get("answer"), "answer_display": q.get("answer_display"),
             "solution_md": q.get("solution_md") or None,
-            "solution_ready": bool(q.get("solution_md"))}
+            "solution_ready": bool(q.get("solution_md")),
+            "solution_figure_paths": list(q.get("solution_figure_paths") or [])}   # 해설 그림은 채점 뒤에만
 
 
 # ================================================================ 문항 묶음

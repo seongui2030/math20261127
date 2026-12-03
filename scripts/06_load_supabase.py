@@ -19,6 +19,7 @@ ETL(Extract, Transform, Load) 의 마지막 단계입니다. 04_normalize_aihub.
     기본(insert-only)  : 이미 있는 문항(source+source_ref 가 같은 것)은 건드리지 않고 새 문항만 추가합니다.
     --refresh          : 이미 있는 문항의 '내용'(문제·선택지·정답·단원 등)만 갱신합니다.
                          검수 결과(verified, status, rights_status, solution_md, intent, figure_path)는 절대 덮어쓰지 않습니다.
+    --refresh --with-solution : 위 내용 + 해설(solution_md)도 갱신 (EBSi 해설 원본 대조 수정 반영용).
 """
 from __future__ import annotations
 
@@ -50,6 +51,9 @@ ALL_COLS = ("source", "source_ref", "source_meta", "rights_status", "grade_code"
 # --refresh 때 보내는 열: 내용만. 검수·게시 상태와 해설은 보내지 않아 기존 값이 유지됨
 CONTENT_COLS = ("source", "source_ref", "source_meta", "grade_code", "unit_id", "difficulty", "qtype", "stem_md",
                 "choices", "figure_description", "answer", "accepted_answers")
+# 005/006 SQL 로 추가되는 열 (EBSi 등). 파일의 행에 이 열이 있을 때만 보냄 -> 005·006 을 먼저 실행해야 함
+EXTRA_COLS = ("exam_year", "exam_month", "exam_number", "search_text", "figure_text", "item_image_path",
+              "figure_paths", "embedding", "embedding_model")
 
 
 def clean_str(v):
@@ -168,6 +172,8 @@ def main() -> None:
     ap.add_argument("--file", type=Path, nargs="+", required=True, help="적재할 JSONL (예: aihub_A.jsonl)")
     ap.add_argument("--dry-run", action="store_true", help="네트워크 없이 형식 검사와 개수만 확인")
     ap.add_argument("--refresh", action="store_true", help="이미 있는 문항의 내용만 갱신 (검수 결과는 보존)")
+    ap.add_argument("--with-solution", action="store_true",
+                    help="--refresh 와 함께: 해설(solution_md)도 갱신 (검수·게시 상태는 그대로 보존)")
     ap.add_argument("--limit", type=int, help="앞에서 이 개수만 처리")
     ap.add_argument("--batch", type=int, default=200, help="한 번에 보내는 행 수 (기본 200)")
     ap.add_argument("--failed-out", type=Path, default=Path("load_failed.jsonl"), help="실패한 행을 저장할 파일")
@@ -177,12 +183,15 @@ def main() -> None:
         if not p.exists():
             sys.exit(f"[중단] 파일이 없습니다: {p}")
 
-    cols = CONTENT_COLS if a.refresh else ALL_COLS
+    if a.with_solution and not a.refresh:
+        sys.exit("[중단] --with-solution 은 --refresh 와 함께 쓰세요")
+    cols = (CONTENT_COLS + (("solution_md",) if a.with_solution else ())) if a.refresh else ALL_COLS
     good: list[dict] = []
     bad: list[dict] = []
     why = Counter()
     seen: set[tuple] = set()
     dup = 0
+    extra_cols: tuple | None = None
     for p, ln, row in read_rows(a.file, a.limit):
         if row is None:
             why["JSON 해석 실패"] += 1
@@ -204,12 +213,29 @@ def main() -> None:
         row["choices"] = row.get("choices") or []
         row["accepted_answers"] = row.get("accepted_answers") or []
         row["source_meta"] = row.get("source_meta") or {}
-        good.append({c: row.get(c) for c in cols})        # 모든 행이 같은 열을 가지도록 (PostgREST 요구사항)
+        if "figure_paths" in row:
+            row["figure_paths"] = row.get("figure_paths") or []
+        extra = tuple(c for c in EXTRA_COLS if c in row)
+        if extra_cols is None:
+            extra_cols = extra
+        elif extra != extra_cols:
+            why["추가 열 구성이 다른 행과 다름"] += 1
+            bad.append({"file": str(p), "line": ln, "source_ref": row.get("source_ref"), "reason": "추가 열 구성 불일치"})
+            continue
+        good.append({c: row.get(c) for c in cols + extra_cols})   # 모든 행이 같은 열을 가지도록 (PostgREST 요구사항)
 
     by_grade = Counter(r.get("grade_code") for r in good)
     by_diff = Counter(r.get("difficulty") for r in good)
+    sources = sorted({r["source"] for r in good})
     print(f"읽음: 적재 대상 {len(good)}개 / 제외 {len(bad)}개 / 파일 안 중복 {dup}개")
-    print(f"  학년: {dict(by_grade)}  난이도: {dict(by_diff)}")
+    print(f"  출처: {sources}  학년: {dict(by_grade)}  난이도: {dict(by_diff)}")
+    if extra_cols:
+        print(f"  추가 열(005/006 SQL 필요): {', '.join(extra_cols)}")
+        if "embedding" in extra_cols:
+            dims = {len(str(r['embedding']).strip('[]').split(',')) for r in good if r.get('embedding')}
+            print(f"  임베딩 차원: {sorted(dims)}  (006 SQL 의 vector(1024) 와 같아야 함)")
+            if a.batch > 50:
+                print("  ※ 임베딩이 있어 한 줄이 큽니다. --batch 50 이하를 권장합니다.")
     for k, v in why.most_common():
         print(f"  제외 이유 - {k}: {v}")
     if bad:
@@ -232,8 +258,9 @@ def main() -> None:
     check_key(key)
 
     cli = Client(url, key)
-    before = cli.count("aihub")
-    print(f"적재 전 DB 의 aihub 문항 수: {before if before is not None else '확인 못 함'}")
+    src = sources[0] if len(sources) == 1 else None
+    before = cli.count(src) if src else None
+    print(f"적재 전 DB 의 {src or '해당'} 문항 수: {before if before is not None else '확인 못 함'}")
     sent = failed = 0
     fails: list[dict] = []
     for i in range(0, len(good), a.batch):
@@ -256,9 +283,9 @@ def main() -> None:
         with a.failed_out.open("a", encoding="utf-8") as f:
             for x in fails:
                 f.write(json.dumps(x, ensure_ascii=False) + "\n")
-    after = cli.count("aihub")
+    after = cli.count(src) if src else None
     print(f"완료: 전송 성공 {sent}개 / 실패 {failed}개")
-    print(f"적재 후 DB 의 aihub 문항 수: {after if after is not None else '확인 못 함'}"
+    print(f"적재 후 DB 의 {src or '해당'} 문항 수: {after if after is not None else '확인 못 함'}"
           + (f"  (이번에 새로 늘어난 수 {after - before})" if before is not None and after is not None else ""))
     if not a.refresh:
         print("※ 기본 모드는 이미 있는 문항을 건드리지 않습니다. '전송 성공'이 새로 늘어난 수보다 클 수 있습니다.")

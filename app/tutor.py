@@ -116,8 +116,22 @@ def choice_to_response(selected, multi: bool):
     return selected
 
 
+_MATH_SPLIT = re.compile(r"(\$\$.+?\$\$|\$[^$]+\$)", re.S)
+_SENT_END = re.compile(r"(?<=[가-힣)\]])\.\s+(?=\S)")
+
+
+def break_sentences(md: str | None) -> str:
+    """문장 끝 마침표 뒤에서 줄을 바꾼다(화면용). 수식($…$) 안과 '20. [출제의도]'·'0.5' 같은 숫자 뒤 점은 건드리지 않음."""
+    if not md:
+        return ""
+    parts = _MATH_SPLIT.split(md)
+    for i in range(0, len(parts), 2):            # 짝수 칸 = 수식 밖 글
+        parts[i] = _SENT_END.sub(".  \n", parts[i])
+    return "".join(parts)
+
+
 def format_question_md(info: dict) -> str:
-    md = info["stem"]
+    md = break_sentences(info["stem"])
     if info["is_mc"] and info["choices"]:
         md += "\n\n" + "\n\n".join(info["choices"])
     if info["multi"]:
@@ -131,7 +145,7 @@ def format_result_md(res: dict) -> str:
     ans = fix_math(rv.get("answer_display") or rv.get("answer"))
     body = f"{head}\n\n정답: {ans}"
     if rv.get("solution_ready"):
-        body += f"\n\n**해설**\n\n{fix_math(rv['solution_md'])}"
+        body += f"\n\n**해설**\n\n{break_sentences(fix_math(rv['solution_md']))}"
     else:
         body += "\n\n*(이 문제는 해설을 준비 중입니다.)*"
     if res["level_after"] != res["level_before"]:
