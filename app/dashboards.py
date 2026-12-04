@@ -10,7 +10,10 @@
 from __future__ import annotations
 
 import html
+import base64
+import io
 import urllib.parse
+import uuid
 from datetime import date, timedelta
 
 from starlette.concurrency import run_in_threadpool
@@ -22,6 +25,8 @@ from app import belts as B
 from app.data_source import unit_names
 from app.store import (GOAL, first_day, Store, StoreError, class_today, daily_counts, month_cells, school_days_between,
                        stuck_items, streak, today_kst)
+from app.engine import grade, public_view
+from app.images import load_stack
 
 HISTORY_DAYS = 365          # 단원 띠는 최근 1년 기록으로 계산
 
@@ -31,7 +36,11 @@ MSG = {"note_ok": "상담 메모를 저장했어요.", "note_bad": "상담 메�
        "user_ok": "변경했어요.", "user_bad": "변경하지 못했어요.", "self": "자기 자신의 역할·상태는 바꿀 수 없어요.",
        "mentor_on": "멘토 신청을 켰어요. 반복 오답으로 막힌 같은 반 친구 화면에 이름이 보여요. 🥋",
        "mentor_off": "멘토 신청을 껐어요.", "mentor_bad": "바꾸지 못했어요. 잠시 뒤 다시 해 주세요.",
-       "class_on": "이 학급의 멘토 연결을 켰어요.", "class_off": "이 학급의 멘토 연결을 껐어요."}
+       "class_on": "이 학급의 멘토 연결을 켰어요.", "class_off": "이 학급의 멘토 연결을 껐어요.",
+       "stuck_wrong": "아직 해결되지 않았어요. 다시 생각해 보고 도전해 보세요.",
+       "stuck_solved": "맞혔어요! 반복 오답 목록에서 해결된 문항을 정리했어요. 🥳",
+       "stuck_bad": "문항을 다시 확인할 수 없어요. 반복 오답 목록에서 선택해 주세요.",
+       "stuck_save_bad": "답을 기록하지 못했어요. 해결 상태를 변경하지 않았습니다. 잠시 뒤 다시 시도해 주세요."}
 
 CSS = """
 *{box-sizing:border-box} body{margin:0;background:#f3f4f6;color:#1f2937;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
@@ -53,6 +62,8 @@ input,select,textarea,button{font:inherit;padding:8px 10px;border-radius:10px;bo
 button{background:#4f46e5;color:#fff;border:0;font-weight:700;cursor:pointer} button.sub{background:#6b7280}
 textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:.9rem} a{color:#4338ca}
 .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.8rem;background:#e5e7eb}
+.retry-link{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700}
+.question-body{font-size:1.05rem;line-height:1.8;white-space:normal;overflow-wrap:anywhere}
 .belt-yellow{background:#fde68a}.belt-blue{background:#bfdbfe}.belt-black{background:#111827;color:#fff}.belt-black small{color:#e5e7eb}
 .belt{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.85rem;font-weight:700;white-space:nowrap}
 .b-yellow{background:#fde68a}.b-blue{background:#bfdbfe}.b-black{background:#111827;color:#fff}.b-none{background:#e5e7eb;color:#6b7280}
@@ -61,6 +72,8 @@ textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:
 
 def layout(title: str, user: dict, body: str, status: int = 200) -> HTMLResponse:
     nav = ['<a href="/app">✏️ 문제 풀기</a>', '<a href="/me">📅 내 기록</a>']
+    if user["role"] == "student":
+        nav.append('<a href="/me/stuck">🔁 반복 오답</a>')
     if user["role"] in ("teacher", "admin"):
         nav.append('<a href="/teacher">👩‍🏫 교사</a>')
     if user["role"] == "admin":
@@ -161,7 +174,12 @@ async def form_of(request: Request) -> dict:
     return {k: v[0] for k, v in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
 
 
-def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None) -> list[tuple[str, object, list[str]]]:
+async def form_values_of(request: Request) -> dict[str, list[str]]:
+    raw = (await request.body()).decode("utf-8", "replace")
+    return urllib.parse.parse_qs(raw, keep_blank_values=True)
+
+
+def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, question_pool=None) -> list[tuple[str, object, list[str]]]:
     store = store or Store(cfg)
 
     def user_of(request: Request):
@@ -175,6 +193,142 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None) 
 
     def forbidden(user: dict):
         return layout("권한 없음", user, '<div class="card"><h1>권한이 없어요</h1><p>이 화면은 볼 수 없어요.</p></div>', 403)
+
+    def student_or_forbidden(user: dict):
+        return None if user.get("role") == "student" else forbidden(user)
+
+    def stuck_rows(user: dict):
+        since = today_kst() - timedelta(days=HISTORY_DAYS)
+        rows = store.answers_of(user["uid"], since)
+        stuck = stuck_items([dict(r, student_id=user["uid"]) for r in rows])
+        return rows, stuck
+
+    def question_figure(q: dict) -> str:
+        v = public_view(q)
+        paths = v.get("figure_paths") or ([v["figure_path"]] if v.get("figure_path") else [])
+        if v.get("show_item_image") and v.get("item_image_path"):
+            paths = [v["item_image_path"]]
+        if not paths:
+            return ""
+        try:
+            image = load_stack(paths)
+            if image is None:
+                return '<p class="muted">문제 그림을 불러오지 못했어요. 그림이 꼭 필요한 문항이면 선생님께 알려 주세요.</p>'
+            buff = io.BytesIO()
+            image.save(buff, format="PNG")
+            encoded = base64.b64encode(buff.getvalue()).decode("ascii")
+            return '<img alt="문제 그림" style="max-width:100%;height:auto" src="data:image/png;base64,' + encoded + '">'
+        except Exception:
+            return '<p class="muted">문제 그림을 표시하지 못했어요. 선생님께 알려 주세요.</p>'
+
+    def stuck_list(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        denied = student_or_forbidden(user)
+        if denied:
+            return denied
+        try:
+            rows, stuck = stuck_rows(user)
+        except StoreError:
+            return sorry(user)
+        latest = {}
+        for r in rows:
+            latest[r["qid"]] = r
+        names = unit_names()
+        items = []
+        for (_uid, qid), wrong_n in sorted(stuck.items(), key=lambda x: (latest.get(x[0][1], {}).get("unit_id", ""), x[0][1])):
+            row = latest.get(qid, {})
+            q = question_pool.by_id.get(qid) if question_pool is not None else None
+            unit_id = row.get("unit_id") or (q or {}).get("unit_id", "")
+            unit_name = names.get(unit_id, unit_id or "단원 미상")
+            level = B.LEVEL_KO.get(row.get("level"), "난이도 미상")
+            if q:
+                action = ('<a class="retry-link" href="/me/stuck/question?qid=' + urllib.parse.quote(qid, safe="") + '">문제 보고 다시 풀기</a>')
+            else:
+                action = '<span class="muted">현재 다시 풀 수 있는 공개 문항이 아니에요. 선생님께 알려 주세요.</span>'
+            items.append('<li><b>' + esc(unit_name) + '</b> · ' + esc(level) + ' · ' + str(wrong_n) + '번 틀림<br>' + action + '</li>')
+        content = ("<ul>" + "".join(items) + "</ul>" if items else
+                   '<p class="ok">미해결 반복 오답을 모두 해결했어요! 🥳</p>')
+        body = ('<h1>🔁 반복 오답</h1><div class="card"><p>내가 아직 맞히지 못한 문항이에요. 문제를 다시 풀어 맞히면 이 목록에서 사라지고 단원 띠에도 반영됩니다.</p>' +
+                content + '<p><a href="/me">← 내 기록</a></p></div>')
+        flash = request.query_params.get("msg")
+        if flash in MSG:
+            body = '<div class="msg">' + MSG[flash] + "</div>" + body
+        return layout("반복 오답", user, body)
+
+    def stuck_question(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        denied = student_or_forbidden(user)
+        if denied:
+            return denied
+        qid = request.query_params.get("qid", "")
+        try:
+            rows, stuck = stuck_rows(user)
+        except StoreError:
+            return sorry(user)
+        if (user["uid"], qid) not in stuck:
+            return layout("문항을 찾을 수 없음", user,
+                          '<div class="card"><h1>문항을 다시 확인할 수 없어요.</h1><p><a href="/me/stuck">반복 오답 목록으로 돌아가기</a></p></div>', 404)
+        q = question_pool.by_id.get(qid) if question_pool is not None else None
+        if not q:
+            return layout("공개 문항을 찾을 수 없음", user,
+                          '<div class="card"><h1>현재 다시 풀 수 있는 공개 문항이 아니에요.</h1><p>선생님께 알려 주세요.</p><p><a href="/me/stuck">반복 오답 목록으로 돌아가기</a></p></div>', 404)
+        v = public_view(q)
+        stem = esc(str(v.get("stem_md") or "")).replace("\n", "<br>")
+        choices = v.get("choices") or []
+        if v.get("qtype") == "multiple_choice":
+            tag = "checkbox" if v.get("multi") else "radio"
+            answer_controls = "".join('<label style="display:block;margin:10px 0"><input type="' + tag + '" name="response" value="' +
+                                       str(i) + '" required> ' + esc(str(choice)) + "</label>"
+                                       for i, choice in enumerate(choices, 1))
+            if v.get("multi"):
+                answer_controls = answer_controls.replace(' required', '')
+            if v.get("multi"):
+                answer_controls += '<p class="muted">정답이 여러 개일 수 있어요. 해당하는 보기를 모두 고르세요.</p>'
+        else:
+            answer_controls = '<label>답 <input name="response" autocomplete="off" required></label>'
+        body = ('<h1>🔁 반복 오답 다시 풀기</h1><div class="card"><p class="muted">' +
+                esc(unit_names().get(q.get("unit_id", ""), q.get("unit_id", ""))) + " · 난이도 " +
+                esc(B.LEVEL_KO.get(q.get("difficulty"), "미상")) + '</p><div class="question-body">' + stem + "</div>" +
+                question_figure(q) + '<form method="post" action="/me/stuck/retry"><input type="hidden" name="qid" value="' +
+                esc(qid) + '"><div class="card">' + answer_controls + '</div><button>답 제출</button></form>' +
+                '<p><a href="/me/stuck">← 반복 오답 목록</a></p></div>')
+        flash = request.query_params.get("msg")
+        if flash in MSG:
+            body = '<div class="msg">' + MSG[flash] + "</div>" + body
+        return layout("반복 오답 재도전", user, body)
+
+    async def stuck_retry(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        denied = student_or_forbidden(user)
+        if denied:
+            return denied
+        if not same_site(request):
+            return forbidden(user)
+        form = await form_values_of(request)
+        qid = (form.get("qid") or [""])[0]
+        answers = form.get("response") or []
+        response = answers if question_pool is not None and qid in question_pool.by_id and \
+            public_view(question_pool.by_id[qid]).get("multi") \
+            else (answers[0] if answers else "")
+        try:
+            rows, stuck = stuck_rows(user)
+        except StoreError:
+            return sorry(user)
+        q = question_pool.by_id.get(qid) if question_pool is not None else None
+        if (user["uid"], qid) not in stuck or not q:
+            return RedirectResponse("/me/stuck?msg=stuck_bad", status_code=303)
+        correct = grade(q, response)
+        saved = store.log_answer(user["uid"], "stuck-" + uuid.uuid4().hex[:12], q["unit_id"], qid,
+                                 "retry", q["difficulty"], correct, False)
+        if not saved:
+            return RedirectResponse("/me/stuck?msg=stuck_save_bad", status_code=303)
+        return RedirectResponse("/me/stuck?msg=" + ("stuck_solved" if correct else "stuck_wrong"), status_code=303)
 
     # ------------------------------------------------------------------ 학생
     def me(request: Request):
@@ -582,6 +736,8 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None) 
             return sorry(user)
         return RedirectResponse("/admin?msg=" + ("user_ok" if ok else "user_bad"), status_code=303)
 
-    return [("/me", me, ["GET"]), ("/me/mentor", me_mentor, ["POST"]), ("/teacher", teacher, ["GET"]),
+    return [("/me", me, ["GET"]), ("/me/stuck", stuck_list, ["GET"]),
+            ("/me/stuck/question", stuck_question, ["GET"]), ("/me/stuck/retry", stuck_retry, ["POST"]),
+            ("/me/mentor", me_mentor, ["POST"]), ("/teacher", teacher, ["GET"]),
             ("/teacher/student", teacher_student, ["GET"]), ("/teacher/note", teacher_note, ["POST"]),
             ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"])]

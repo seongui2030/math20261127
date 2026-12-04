@@ -173,7 +173,8 @@ def create_app():
     for path, fn in build_routes(cfg):
         app.add_route(path, fn, methods=["GET"])
     from app import dashboards
-    for path, fn, methods in dashboards.routes(cfg, on_mentor_change=ui.clear_mentor_cache):
+    for path, fn, methods in dashboards.routes(cfg, on_mentor_change=ui.clear_mentor_cache,
+                                               question_pool=ui.TUTORS["student"].pool):
         app.add_route(path, fn, methods=methods)
     app.add_middleware(Guard, secret=cfg.secret)
     extra = {k: v for k, v in ui.LAUNCH_CSS.items() if k in inspect.signature(gr.mount_gradio_app).parameters}

@@ -6,7 +6,8 @@ from datetime import date
 from starlette.applications import Starlette
 from starlette.routing import Route
 
-from app import auth, dashboards
+from app import auth, belts, dashboards
+from app.engine import Pool
 from app.server import Guard
 from app.store import Store, today_kst
 
@@ -26,6 +27,19 @@ class FakeStore(Store):
                       "correct": True, "level": "low", "answered_at": TODAY + "T12:00"} for i in range(3)]
         self.ready, self.optins, self.taught, self.class_on = True, set(), {}, True
         self.optin_set, self.class_set = None, None
+        self.log_ok = True
+
+    def log_answer(self, uid, session_key, unit_id, qid, phase, level, correct, done):
+        if not self.log_ok:
+            return False
+        latest = max((r.get("answered_at", "") for r in self.rows), default="")
+        stamp = TODAY + "T23:59:" + str(len(self.rows) % 60).zfill(2)
+        if latest >= stamp:
+            stamp = TODAY + "T23:59:" + str((len(self.rows) + 1) % 60).zfill(2)
+        self.rows.append({"student_id": uid, "day": TODAY, "unit_id": unit_id, "qid": qid,
+                          "phase": phase, "level": level, "correct": correct,
+                          "answered_at": stamp})
+        return True
 
     def exceptions(self): return set()
     def classes_for(self, user): return self.classes if user["role"] == "admin" or user["uid"] == "t1" else []
@@ -57,8 +71,9 @@ def cookie_for(uid, role, email="x@x"):
     return {auth.SESSION_COOKIE: tok}
 
 
-def make_app(store, on_mentor_change=None):
-    app = Starlette(routes=[Route(p, fn, methods=m) for p, fn, m in dashboards.routes(CFG, store, on_mentor_change)])
+def make_app(store, on_mentor_change=None, question_pool=None):
+    app = Starlette(routes=[Route(p, fn, methods=m) for p, fn, m in
+                            dashboards.routes(CFG, store, on_mentor_change, question_pool)])
     return Guard(app, secret=CFG.secret)
 
 
@@ -107,8 +122,18 @@ class TestDashboards(unittest.TestCase):
         self.tea = cookie_for("t1", "teacher")
         self.adm = cookie_for("a1", "admin", "seongui2030@gmail.com")
 
+    def stuck_pool(self):
+        return Pool([{"id": "QSTUCK", "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
+                      "stem_md": "비밀이 아닌 문제 본문", "answer": "123456", "solution_md": "해설 비밀"}])
+
+    def add_stuck_for(self, uid="s1"):
+        for i in range(2):
+            self.store.rows.append({"student_id": uid, "day": TODAY, "unit_id": "U1", "qid": "QSTUCK",
+                                    "phase": "retry" if i else "ladder", "level": "low", "correct": False,
+                                    "answered_at": TODAY + f"T12:0{i}:00"})
+
     def test_login_required(self):
-        for p in ("/me", "/teacher", "/admin", "/teacher/student"):
+        for p in ("/me", "/me/stuck", "/me/stuck/question", "/teacher", "/admin", "/teacher/student"):
             r = run(call(self.app, p))
             self.assertEqual((r["status"], r["loc"]), (303, "/login"), p)
 
@@ -119,6 +144,79 @@ class TestDashboards(unittest.TestCase):
         self.assertIn("목표 달성", r["text"])
         self.assertNotIn("멘토로 나설게요", r["text"])
         self.assertNotIn("이둘", r["text"])
+
+    def test_student_menu_links_to_repeated_wrong_questions(self):
+        r = run(call(self.app, "/me", cookies=self.stu))
+        self.assertIn('href="/me/stuck"', r["text"])
+        self.assertIn("반복 오답", r["text"])
+
+    def test_stuck_list_only_shows_own_questions_and_public_content(self):
+        self.add_stuck_for("s1")
+        self.add_stuck_for("s2")
+        app = make_app(self.store, question_pool=self.stuck_pool())
+        r = run(call(app, "/me/stuck", cookies=self.stu))
+        self.assertEqual(r["status"], 200)
+        self.assertIn("2번 틀림", r["text"])
+        self.assertNotIn("비밀이 아닌 문제 본문", r["text"])
+        self.assertNotIn("해설 비밀", r["text"])
+        self.assertNotIn("123456", r["text"])
+        self.assertIn('href="/me/stuck/question?qid=QSTUCK"', r["text"])
+        r = run(call(app, "/me/stuck/question", cookies=self.stu, query="qid=QSTUCK"))
+        self.assertIn("비밀이 아닌 문제 본문", r["text"])
+        self.assertNotIn("해설 비밀", r["text"])
+        self.assertNotIn("123456", r["text"])
+
+    def test_stuck_question_requires_own_unresolved_item(self):
+        self.add_stuck_for("s2")
+        app = make_app(self.store, question_pool=self.stuck_pool())
+        r = run(call(app, "/me/stuck/question", cookies=self.stu, query="qid=QSTUCK"))
+        self.assertEqual(r["status"], 404)
+        self.assertNotIn("비밀이 아닌 문제 본문", r["text"])
+
+    def test_stuck_retry_wrong_stays_listed_and_correct_removes_it(self):
+        self.store.rows = [{"student_id": "s1", "day": TODAY, "unit_id": "U1", "qid": f"HIGH{i}",
+                            "phase": "ladder", "level": "high", "correct": True,
+                            "answered_at": TODAY + f"T11:0{i}:00"} for i in range(5)]
+        self.add_stuck_for("s1")
+        app = make_app(self.store, question_pool=self.stuck_pool())
+        self.assertIsNone(belts.student_belts(self.store.rows)["U1"]["belt"])
+        wrong = run(call(app, "/me/stuck/retry", "POST", self.stu,
+                         {"qid": "QSTUCK", "response": "0"}))
+        self.assertEqual((wrong["status"], wrong["loc"]), (303, "/me/stuck?msg=stuck_wrong"))
+        self.assertEqual(self.store.rows[-1]["phase"], "retry")
+        self.assertFalse(self.store.rows[-1]["correct"])
+        r = run(call(app, "/me/stuck", cookies=self.stu))
+        self.assertIn("QSTUCK", r["text"])
+        right = run(call(app, "/me/stuck/retry", "POST", self.stu,
+                         {"qid": "QSTUCK", "response": "123456"}))
+        self.assertEqual((right["status"], right["loc"]), (303, "/me/stuck?msg=stuck_solved"))
+        self.assertEqual(self.store.rows[-1]["phase"], "retry")
+        self.assertTrue(self.store.rows[-1]["correct"])
+        r = run(call(app, "/me/stuck", cookies=self.stu))
+        self.assertNotIn("QSTUCK", r["text"])
+        self.assertIn("모두 해결", r["text"])
+        self.assertEqual(belts.student_belts(self.store.rows)["U1"]["belt"], "black")
+
+    def test_stuck_retry_rejects_non_student_cross_site_and_failed_write(self):
+        self.add_stuck_for("s1")
+        app = make_app(self.store, question_pool=self.stuck_pool())
+        self.assertEqual(run(call(app, "/me/stuck/retry", "POST", self.tea,
+                                  {"qid": "QSTUCK", "response": "123456"}))['status'], 403)
+        self.assertEqual(run(call(app, "/me/stuck/retry", "POST", self.stu,
+                                  {"qid": "QSTUCK", "response": "123456"},
+                                  origin="https://evil.example"))['status'], 403)
+        self.store.log_ok = False
+        r = run(call(app, "/me/stuck/retry", "POST", self.stu,
+                     {"qid": "QSTUCK", "response": "123456"}))
+        self.assertEqual((r["status"], r["loc"]), (303, "/me/stuck?msg=stuck_save_bad"))
+        r = run(call(app, "/me/stuck", cookies=self.stu))
+        self.assertIn("QSTUCK", r["text"])
+
+    def test_stuck_retry_is_unavailable_for_unpublished_question(self):
+        self.add_stuck_for("s1")
+        app = make_app(self.store, question_pool=Pool([]))
+        r = run(call(app, "/me/stuck", cookies=self.stu))
+        self.assertIn("현재 다시 풀 수 있는 공개 문항이 아니에요", r["text"])
 
     def test_student_cannot_open_teacher_or_admin(self):
         for p in ("/teacher", "/admin"):
