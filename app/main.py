@@ -124,9 +124,10 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 
     # 1. 영역 카드
     with gr.Column(visible=False) as area_col:
-        gr.Markdown("### 자연어로 시작하기\n예: `확률 문제를 풀고 싶어`, `중학교 확률 하 단계부터`, `보름달과 관련된 문제`")
+        gr.Markdown("### 자연어로 시작하기")
         with gr.Row():
-            intent_query = gr.Textbox(label="무엇을 공부하고 싶나요?", placeholder="풀고 싶은 단원이나 상황을 적어 주세요", scale=5,
+            intent_query = gr.Textbox(label="풀고 싶은 단원이나 문제, 그냥 말해 줘",
+                                      placeholder="예: 주사위 문제, 확률 문제, 중학교 확률 하 단계부터", scale=5,
                                       interactive=True)          # 학생이 글자를 칠 수 있게 (연결 없으면 Gradio 가 읽기 전용으로 그림)
             intent_btn = gr.Button("찾아서 시작", variant="primary", scale=1)
         intent_md = gr.Markdown("")

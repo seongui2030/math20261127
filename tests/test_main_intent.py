@@ -47,6 +47,30 @@ class TestIntentInputWiring(unittest.TestCase):
         self.assertIn(m.intent_query._id, deps[0]["inputs"])
 
 
+class TestIntentWording(unittest.TestCase):
+    """문구: 고등학생에게 친근한 입력상자 이름 + 예시는 입력상자 안 흐린 글씨(placeholder)로, 제목 아래 예시 줄은 없음."""
+
+    @classmethod
+    def setUpClass(cls):
+        cfg = m.demo.get_config_file() if hasattr(m.demo, "get_config_file") else m.demo.config
+        cls.comps = cfg["components"]
+        cls.box = next(x for x in cls.comps if x["id"] == m.intent_query._id)["props"]
+        cls.texts = [str(x["props"].get("value") or "") for x in cls.comps if x.get("type") == "markdown"]
+
+    def test_label(self):
+        self.assertEqual(self.box["label"], "풀고 싶은 단원이나 문제, 그냥 말해 줘")
+
+    def test_placeholder_has_examples(self):
+        self.assertEqual(self.box["placeholder"], "예: 주사위 문제, 확률 문제, 중학교 확률 하 단계부터")
+
+    def test_old_example_line_removed_but_title_kept(self):
+        joined = "\n".join(self.texts)
+        self.assertIn("자연어로 시작하기", joined)
+        for old in ("보름달과 관련된 문제", "확률 문제를 풀고 싶어", "무엇을 공부하고 싶나요?"):
+            self.assertNotIn(old, joined, old)
+        self.assertNotEqual(self.box["label"], "무엇을 공부하고 싶나요?")
+
+
 class TestNaturalStart(unittest.TestCase):
     """검색 동작: 학생 공개 문항 풀만 쓰고, 기존 난이도·풀이 화면으로 이어진다."""
 
