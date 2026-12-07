@@ -110,10 +110,43 @@ def _md_table(lines: list[str]) -> str:
     return '<div class="scroll"><table><tr>' + head + "</tr>" + body + "</table></div>"
 
 
+_HTML_TABLE = re.compile(r"<table\b[^>]*>.*?</table\s*>", re.I | re.S)
+_TABLE_TAG = re.compile(r"<(/?)(table|thead|tbody|tr|th|td)\b([^>]*)>", re.I)
+_SPAN_ATTR = re.compile(r"\b(colspan|rowspan)\s*=\s*[\"']?(\d{1,2})[\"']?(?=[\s>/]|$)", re.I)
+
+
+def _inline_math(s: str) -> str:
+    """칸 속 글: 수식($…$)은 그대로(이스케이프만), 나머지는 _md_inline."""
+    parts = _MATH.split(fix_math(s))
+    return "".join(esc(p) if i % 2 else _md_inline(p) for i, p in enumerate(parts))
+
+
+def _html_table(block: str) -> str:
+    """문제 글 속 HTML 표를 허용 목록으로 다시 만든다: 태그는 table·thead·tbody·tr·th·td,
+    속성은 colspan·rowspan(숫자 1~2자리)만. 칸 속 글과 그 밖의 태그(<script>, <img> 등)는 모두 글자로."""
+    out, pos = [], 0
+    for m in _TABLE_TAG.finditer(block):
+        text = block[pos:m.start()]
+        if text.strip():
+            out.append(_inline_math(text.strip()))
+        close, name, attrs = m.group(1), m.group(2).lower(), m.group(3)
+        keep = "" if close else "".join(f' {a.lower()}="{int(v)}"' for a, v in _SPAN_ATTR.findall(attrs))
+        out.append(f"<{close}{name}{keep}>")
+        pos = m.end()
+    return '<div class="scroll">' + "".join(out) + "</div>"
+
+
 def md_html(text) -> str:
     """문항 글(마크다운 + LaTeX) -> 화면용 HTML. 문제 풀기 화면과 같이 fix_math·break_sentences 로 정리하고,
-    수식($…$, $$…$$)은 그대로 두어 KaTeX 가 그리게 한다. 수식 밖 글은 이스케이프(굵은 글씨·줄바꿈·표만 변환)."""
-    t = break_sentences(fix_math(str(text or "")))
+    수식($…$, $$…$$)은 그대로 두어 KaTeX 가 그리게 한다. 수식 밖 글은 이스케이프(굵은 글씨·줄바꿈·표만 변환).
+    HTML 표(<table>…</table>)는 _html_table 로 허용한 태그·속성만 남겨 표로 보인다."""
+    tables: list[str] = []
+
+    def keep_table(m):
+        tables.append(_html_table(m.group(0)))
+        return "\n\x01" + str(len(tables) - 1) + "\x01\n"
+    t = _HTML_TABLE.sub(keep_table, str(text or ""))
+    t = break_sentences(fix_math(t))
     maths: list[str] = []
 
     def keep(m):
@@ -132,7 +165,8 @@ def md_html(text) -> str:
         out.append(_md_inline(lines[i].rstrip()))
         i += 1
     h = re.sub(r"(<br>){3,}", "<br><br>", "<br>".join(out))
-    return re.sub("\x00(\\d+)\x00", lambda m: esc(maths[int(m.group(1))]), h)
+    h = re.sub("\x00(\\d+)\x00", lambda m: esc(maths[int(m.group(1))]), h)
+    return re.sub("\x01(\\d+)\x01", lambda m: tables[int(m.group(1))], h)
 
 
 def layout(title: str, user: dict, body: str, status: int = 200, math: bool = False) -> HTMLResponse:

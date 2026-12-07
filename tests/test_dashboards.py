@@ -632,6 +632,63 @@ class TestStuckColorsAndMentors(unittest.TestCase):
         self.assertEqual(self.changed, [])
 
 
+class TestStuckQuestionHtmlTable(unittest.TestCase):
+    """문제 글 속 HTML 표(줄기와 잎 그림 등)를 다시 풀기 화면에서도 표로 (허용한 태그·속성만)."""
+
+    STEM = ("다음은 등교 시간을 줄기와 잎 그림으로 나타낸 것이다.\n물음에 답하시오.\n시간\n\n(0|8은 8분)\n\n"
+            '<table>\n<tr><td>줄기</td><td colspan="11">잎</td></tr>\n'
+            "<tr><td>0</td><td>8</td><td>8</td><td>9</td><td></td><td></td></tr>\n"
+            '<tr><td rowspan="2">1</td><td>$\\frac{1}{2}$</td><td>**5**</td></tr>\n</table>\n'
+            "학생 수는?")
+
+    def test_html_table_rendered_as_table(self):
+        h = dashboards.md_html(self.STEM)
+        self.assertIn("<table>", h)
+        self.assertIn('<td colspan="11">잎</td>', h)
+        self.assertIn('<td rowspan="2">1</td>', h)
+        self.assertIn("<td></td>", h)
+        self.assertNotIn("&lt;table", h)
+        self.assertNotIn("&lt;td", h)
+        self.assertIn('<div class="scroll"><table>', h)
+        table = h[h.index("<table>"):h.index("</table>")]
+        self.assertNotIn("<br>", table)                           # 표 안 줄바꿈이 빈 줄을 만들지 않게
+        self.assertIn("$\\frac{1}{2}$", table)                   # KaTeX 가 그리도록 수식 유지
+        self.assertIn("<b>5</b>", table)
+        self.assertIn("학생 수는?", h)
+        self.assertIn("물음에 답하시오.", h)
+
+    def test_only_whitelisted_tags_and_attrs_survive(self):
+        bad = ('<table onclick="x()"><tr><td onclick="alert(1)" colspan="abc">a</td>'
+               '<td colspan="2" style="color:red">b<script>alert(2)</script></td>'
+               '<td><img src=x onerror=alert(3)></td></tr></table><script>alert(4)</script><b onmouseover=1>c</b>')
+        h = dashboards.md_html(bad)
+        self.assertIn("<table>", h)
+        self.assertIn('<td colspan="2">', h)
+        self.assertIn("&lt;script&gt;", h)                       # 위험한 태그는 글자로만
+        self.assertIn("&lt;img", h)
+        import re
+        for name, attrs in re.findall(r"<(/?[a-zA-Z]+)([^>]*)>", h):    # 실제로 살아 있는 태그·속성만 검사
+            self.assertIn(name.strip("/").lower(), {"table", "tr", "td", "th", "thead", "tbody", "div", "b", "br"}, name)
+            self.assertRegex(attrs, r'^(\s+(colspan|rowspan)="\d{1,2}"|\s+class="scroll")*$', name + attrs)
+
+    def test_unclosed_table_stays_escaped(self):
+        h = dashboards.md_html("<table><tr><td>1</td></tr>")
+        self.assertNotIn("<table>", h)
+        self.assertIn("&lt;table&gt;", h)
+
+    def test_retry_page_shows_table(self):
+        store = FakeStore()
+        for i in range(2):
+            store.rows.append({"student_id": "s1", "day": TODAY, "unit_id": "M32", "qid": "QTAB", "phase": "ladder",
+                               "level": "low", "correct": False, "answered_at": TODAY + f"T12:0{i}:00"})
+        pool = Pool([{"id": "QTAB", "unit_id": "M32", "difficulty": "low", "qtype": "short_answer",
+                      "stem_md": self.STEM, "answer": "9", "solution_md": "해설"}])
+        t = run(call(make_app(store, question_pool=pool), "/me/stuck/question", cookies=cookie_for("s1", "student"),
+                     query="qid=QTAB"))["text"]
+        self.assertIn('<td colspan="11">잎</td>', t)
+        self.assertNotIn("&lt;table&gt;", t)
+
+
 class TestRetiredStuckExcluded(unittest.TestCase):
     """출제에서 빠진(퇴역·비공개) 문항의 반복 오답은 목록·단원 띠·교사 표에서 뺀다 (다시 풀어 해결할 방법이 없으므로).
     s1: U1 '상' 5문제 모두 정답(검은띠 조건) + QSTUCK 2번 오답."""
