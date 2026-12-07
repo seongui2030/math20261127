@@ -17,7 +17,7 @@ if ($cur -ne "main") {
 if (git branch --list hf-deploy) { git branch -D hf-deploy | Out-Null }
 
 git checkout --orphan hf-deploy | Out-Null
-git rm --cached -q -r --ignore-unmatch -- "*.png" "*.jpg" "*.jpeg" "*.gif" "*.zip"
+git rm --cached -q -r --ignore-unmatch -- "*.png" "*.jpg" "*.jpeg" "*.gif" "*.ico" "*.zip"
 git commit -q -m ("deploy " + (Get-Date -Format "yyyy-MM-dd HH:mm"))
 git push $Remote hf-deploy:main --force
 $code = $LASTEXITCODE
