@@ -166,14 +166,15 @@ with gr.Blocks(**_blocks_kwargs) as demo:
         checks = gr.CheckboxGroup(choices=list(CIRCLED), label="답 고르기 (여러 개)", visible=False)
         text = gr.Textbox(label="답 쓰기", visible=False,
                           placeholder="예: 12, 3/4, 2√3, (1+√5)/2 — 아래 기호 버튼을 눌러도 돼요")
-        # 수학 기호 입력기 (주관식일 때만 보임). 누르면 답 칸 끝에 기호가 붙고, 아래에 수식 모양 미리보기가 나온다.
+        # 답 미리보기: 답 쓰기 칸 바로 아래·기호 입력판 위 (주관식일 때만 보임). 채점과 같은 규칙(to_latex)으로 수식 모양을 보여 준다.
+        preview_md = gr.Markdown("", latex_delimiters=LATEX, visible=False)
+        # 수학 기호 입력기 (주관식일 때만 보임). 누르면 답 칸 끝에 기호가 붙고, 위의 미리보기가 바로 바뀐다.
         with gr.Column(visible=False) as pad_col:
             with gr.Row(elem_classes="mathpad"):                         # 6행 5열 (CSS grid)
                 pad_btns = [(gr.Button(lbl, size="sm", min_width=0), tok) for lbl, tok in MATH_KEYS]
                 clear_btn = gr.Button("모두 지우기", size="sm", min_width=0)  # 6행 5열 칸
             with gr.Row(elem_classes="mathpad-back"):
                 back_btn = gr.Button("⌫ 한 글자 지우기", size="sm")
-            preview_md = gr.Markdown("", latex_delimiters=LATEX)
         submit_btn = gr.Button("제출", variant="primary", elem_classes="big")
         result_md = gr.Markdown(latex_delimiters=LATEX, elem_classes="solution")
         sol_img = gr.Image(type="pil", label="해설 그림", interactive=False, visible=False)
@@ -329,7 +330,7 @@ def render_question(c):
                 q_md=f"### {info['header']}" + qid_tag + "\n\n" + format_question_md(info),
                 radio=gr.update(choices=labels, value=None, visible=mc and not info["multi"]),
                 checks=gr.update(choices=labels, value=[], visible=mc and info["multi"]),
-                text=gr.update(value="", visible=not mc), pad=_vis(not mc), preview="",
+                text=gr.update(value="", visible=not mc), pad=_vis(not mc), preview=gr.update(value="", visible=not mc),
                 submit=gr.update(visible=True, interactive=True), result="", next=_vis(False), mentor=_vis(False))
 
 
