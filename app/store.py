@@ -195,6 +195,58 @@ class Store:
         rows = self._try_get(f"class_settings?class_id=eq.{urllib.parse.quote(class_id)}&select=mentoring_on", [])
         return bool(rows[0]["mentoring_on"]) if rows else True
 
+    # ---------------------------------------------------------- 학년도 전환 (db/009)
+    def rpc(self, fn: str, body: dict):
+        """DB 함수 실행. 실패하면 StoreError (함수 이름·상태만 기록)."""
+        status, data = self.http("POST", self._url("rpc/" + fn), self._headers(), body)
+        if not 200 <= status < 300:
+            print("[실행 실패] 함수=%s 상태=%s" % (fn, status))
+            raise StoreError(f"실행 실패({status}): {fn}")
+        return data
+
+    def school_settings(self) -> dict | None:
+        """학교 이름·학년도·학기 시작일. 009 표가 없으면 None."""
+        rows = self._try_get("school_settings?id=eq.1&select=school_name,school_year,term_start", None)
+        return rows[0] if rows else None
+
+    def save_school_settings(self, name: str, year: int, term_start: str | None, by: str) -> bool:
+        return self.send("PATCH", "school_settings?id=eq.1",
+                         {"school_name": name, "school_year": int(year), "term_start": term_start or None,
+                          "updated_by": by, "updated_at": datetime.now(timezone.utc).isoformat()})
+
+    def audit(self, actor: str, action: str, year: int | None, detail: dict) -> bool:
+        """관리자 작업 기록 (세부 내용은 건수만)."""
+        return self.send("POST", "admin_audit", {"actor_id": actor, "action": action, "school_year": year,
+                                                 "detail": detail or {}})
+
+    def audited(self, action: str, year: int) -> bool:
+        rows = self._try_get(f"admin_audit?action=eq.{urllib.parse.quote(action)}&school_year=eq.{int(year)}"
+                             "&select=id&limit=1", [])
+        return bool(rows)
+
+    def export_rows(self, path: str) -> list[dict]:
+        """내보내기용 표 전체 (path 에 order 포함)."""
+        return self.get_all(path)
+
+    def upsert_roster(self, rows: list[dict]) -> bool:
+        for i in range(0, len(rows), 100):
+            if not self.send("POST", "allowed_users?on_conflict=email", rows[i:i + 100],
+                             prefer="resolution=merge-duplicates,return=minimal"):
+                return False
+        return True
+
+    def sync_roster(self) -> int:
+        return int(self.rpc("sync_roster", {}) or 0)
+
+    def rollover_preview(self, year: int) -> dict:
+        return self.rpc("rollover_preview", {"p_year": int(year)}) or {}
+
+    def rollover_archive(self, year: int) -> int:
+        return int(self.rpc("rollover_archive", {"p_year": int(year)}) or 0)
+
+    def rollover_purge(self, year: int, confirm: str) -> dict:
+        return self.rpc("rollover_purge", {"p_year": int(year), "p_confirm": confirm}) or {}
+
     # ---------------------------------------------------------- 문항 오류 신고 (db/008)
     def reports_ready(self) -> bool:
         """008 SQL 을 실행했는지 (신고 표를 읽을 수 있는지)."""

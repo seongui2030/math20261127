@@ -188,6 +188,7 @@ def layout(title: str, user: dict, body: str, status: int = 200, math: bool = Fa
     if user["role"] == "admin":
         nav.append('<a href="/admin">🛠️ 관리자</a>')
         nav.append('<a href="/admin/reports">🚩 오류 신고</a>')
+        nav.append('<a href="/admin/year">📦 학년도 전환</a>')
     who = esc(((user.get("label") or "") + " " + (user.get("name") or "")).strip()) + " (" + ROLE_KO.get(user["role"], "") + ") · <a href=\"/logout\">로그아웃</a>"
     page = ('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(title) +
@@ -1124,6 +1125,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             return sorry(user)
         return RedirectResponse("/admin?msg=" + ("user_ok" if ok else "user_bad"), status_code=303)
 
+    from app import admin_year                         # 📦 학년도 전환 (db/009)
     return [("/me", me, ["GET"]), ("/me/stuck", stuck_list, ["GET"]),
             ("/me/stuck/question", stuck_question, ["GET"]), ("/me/stuck/retry", stuck_retry, ["POST"]),
             ("/me/stuck/mentor", stuck_mentor, ["POST"]),
@@ -1131,4 +1133,4 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             ("/admin/reports.csv", admin_reports_csv, ["GET"]), ("/admin/reports/action", admin_report_action, ["POST"]),
             ("/me/mentor", me_mentor, ["POST"]), ("/teacher", teacher, ["GET"]),
             ("/teacher/student", teacher_student, ["GET"]), ("/teacher/note", teacher_note, ["POST"]),
-            ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"])]
+            ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"])] + admin_year.routes(cfg, store)

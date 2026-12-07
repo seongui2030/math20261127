@@ -13,7 +13,6 @@ import argparse
 import csv
 import json
 import os
-import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -21,54 +20,13 @@ from pathlib import Path
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)+$")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.roster import build  # noqa: E402  (검증 규칙은 관리자 화면 업로드와 함께 씀)
 
 
 def read_csv(path: Path):
     with path.open(encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
-
-
-def to_int(v):
-    v = (v or "").strip()
-    return int(v) if v else None
-
-
-def build(students, teachers, year):
-    out, problems = [], []
-    for i, r in enumerate(students, 2):
-        email = (r.get("email") or "").strip().lower()
-        name = (r.get("name") or "").strip()
-        if not EMAIL_RE.match(email) or not email.endswith("@gmail.com"):
-            problems.append(f"학생 {i}행({name}): 이메일 형식 이상")
-            continue
-        try:
-            out.append({"email": email, "name": name, "role": "student", "school_year": year,
-                        "grade": to_int(r.get("grade")), "class_no": to_int(r.get("class")),
-                        "student_no": to_int(r.get("number")), "subject": None})
-        except ValueError:
-            problems.append(f"학생 {i}행({name}): 학년·반·번호가 숫자가 아님")
-    for i, r in enumerate(teachers, 2):
-        email = (r.get("email") or "").strip().lower()
-        name = (r.get("name") or "").strip()
-        if not EMAIL_RE.match(email):
-            problems.append(f"교사 {i}행({name}): 이메일 형식 이상")
-            continue
-        role = "admin" if name.lower() == "admin" else "teacher"
-        try:
-            out.append({"email": email, "name": name, "role": role, "school_year": year,
-                        "grade": to_int(r.get("grade")), "class_no": to_int(r.get("class")),
-                        "student_no": None, "subject": (r.get("subject") or "").strip() or None})
-        except ValueError:
-            problems.append(f"교사 {i}행({name}): 학년·반이 숫자가 아님")
-    seen, dup = set(), []
-    for r in out:
-        if r["email"] in seen:
-            dup.append(r["name"])
-        seen.add(r["email"])
-    if dup:
-        problems.append(f"이메일이 겹치는 사람: {', '.join(dup)}")
-    return out, problems
 
 
 def call(method, url, key, body=None, extra=None):
