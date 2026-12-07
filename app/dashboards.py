@@ -12,6 +12,7 @@ from __future__ import annotations
 import html
 import base64
 import io
+import re
 import urllib.parse
 import uuid
 from datetime import date, timedelta
@@ -27,6 +28,7 @@ from app.store import (GOAL, first_day, Store, StoreError, class_today, daily_co
                        stuck_items, streak, today_kst)
 from app.engine import grade, public_view
 from app.images import load_stack
+from app.tutor import break_sentences, fix_math
 
 HISTORY_DAYS = 365          # 단원 띠는 최근 1년 기록으로 계산
 
@@ -63,14 +65,69 @@ button{background:#4f46e5;color:#fff;border:0;font-weight:700;cursor:pointer} bu
 textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:.9rem} a{color:#4338ca}
 .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.8rem;background:#e5e7eb}
 .retry-link{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700}
-.question-body{font-size:1.05rem;line-height:1.8;white-space:normal;overflow-wrap:anywhere}
+.question-body{font-size:14px;line-height:1.75;white-space:normal;overflow-wrap:anywhere}
+.q-choice{display:block;margin:10px 0;font-size:14px;line-height:1.6}
+.question-body .katex,.q-choice .katex{font-size:1.05em}
+.question-body table{width:auto;margin:8px 0}.question-body th,.question-body td{border:1px solid #e5e7eb;font-size:14px;padding:4px 8px}
 .belt-yellow{background:#fde68a}.belt-blue{background:#bfdbfe}.belt-black{background:#111827;color:#fff}.belt-black small{color:#e5e7eb}
 .belt{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.85rem;font-weight:700;white-space:nowrap}
 .b-yellow{background:#fde68a}.b-blue{background:#bfdbfe}.b-black{background:#111827;color:#fff}.b-none{background:#e5e7eb;color:#6b7280}
 """
 
 
-def layout(title: str, user: dict, body: str, status: int = 200) -> HTMLResponse:
+# 수식(KaTeX): 문제 풀기 화면(Gradio, app.main.LATEX)과 같은 구분 기호 4가지. 반복 오답 다시 풀기 화면에만 붙인다.
+KATEX = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/"
+KATEX_HEAD = ('<link rel="stylesheet" href="' + KATEX + 'katex.min.css">'
+              '<script defer src="' + KATEX + 'katex.min.js"></script>'
+              '<script defer src="' + KATEX + 'contrib/auto-render.min.js" onload="renderMathInElement(document.querySelector(\'main\'),'
+              "{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},"
+              r"{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"
+              '"></script>')
+
+_MATH = re.compile(r"(\$\$.+?\$\$|\$[^$]+\$)", re.S)
+_TABLE_SEP = re.compile(r"^\|?[\s:|-]+\|?$")
+
+
+def _md_inline(s: str) -> str:
+    """수식 밖 글: HTML 이스케이프 + 굵은 글씨(**…**)."""
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc(s))
+
+
+def _md_table(lines: list[str]) -> str:
+    rows = [ln.strip().strip("|").split("|") for ln in lines if not _TABLE_SEP.match(ln.strip())]
+    if not rows:
+        return ""
+    head = "".join("<th>" + _md_inline(c.strip()) + "</th>" for c in rows[0])
+    body = "".join("<tr>" + "".join("<td>" + _md_inline(c.strip()) + "</td>" for c in r) + "</tr>" for r in rows[1:])
+    return '<div class="scroll"><table><tr>' + head + "</tr>" + body + "</table></div>"
+
+
+def md_html(text) -> str:
+    """문항 글(마크다운 + LaTeX) -> 화면용 HTML. 문제 풀기 화면과 같이 fix_math·break_sentences 로 정리하고,
+    수식($…$, $$…$$)은 그대로 두어 KaTeX 가 그리게 한다. 수식 밖 글은 이스케이프(굵은 글씨·줄바꿈·표만 변환)."""
+    t = break_sentences(fix_math(str(text or "")))
+    maths: list[str] = []
+
+    def keep(m):
+        maths.append(m.group(0))
+        return "\x00" + str(len(maths) - 1) + "\x00"
+    t = _MATH.sub(keep, t)
+    out, lines, i = [], t.split("\n"), 0
+    while i < len(lines):
+        if lines[i].strip().startswith("|"):
+            block = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                block.append(lines[i])
+                i += 1
+            out.append(_md_table(block))
+            continue
+        out.append(_md_inline(lines[i].rstrip()))
+        i += 1
+    h = re.sub(r"(<br>){3,}", "<br><br>", "<br>".join(out))
+    return re.sub("\x00(\\d+)\x00", lambda m: esc(maths[int(m.group(1))]), h)
+
+
+def layout(title: str, user: dict, body: str, status: int = 200, math: bool = False) -> HTMLResponse:
     nav = ['<a href="/app">✏️ 문제 풀기</a>', '<a href="/me">📅 내 기록</a>']
     if user["role"] == "student":
         nav.append('<a href="/me/stuck">🔁 반복 오답</a>')
@@ -81,7 +138,7 @@ def layout(title: str, user: dict, body: str, status: int = 200) -> HTMLResponse
     who = esc(((user.get("label") or "") + " " + (user.get("name") or "")).strip()) + " (" + ROLE_KO.get(user["role"], "") + ") · <a href=\"/logout\">로그아웃</a>"
     page = ('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(title) +
-            ' · 수학 AI 튜터</title><style>' + CSS + '</style></head><body><nav>' + "".join(nav) +
+            ' · 수학 AI 튜터</title><style>' + CSS + '</style>' + (KATEX_HEAD if math else "") + '</head><body><nav>' + "".join(nav) +
             '<span class="who">' + who + '</span></nav><main>' + body + '</main></body></html>')
     return HTMLResponse(page, status_code=status)
 
@@ -277,12 +334,12 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             return layout("공개 문항을 찾을 수 없음", user,
                           '<div class="card"><h1>현재 다시 풀 수 있는 공개 문항이 아니에요.</h1><p>선생님께 알려 주세요.</p><p><a href="/me/stuck">반복 오답 목록으로 돌아가기</a></p></div>', 404)
         v = public_view(q)
-        stem = esc(str(v.get("stem_md") or "")).replace("\n", "<br>")
+        stem = md_html(v.get("stem_md"))
         choices = v.get("choices") or []
         if v.get("qtype") == "multiple_choice":
             tag = "checkbox" if v.get("multi") else "radio"
-            answer_controls = "".join('<label style="display:block;margin:10px 0"><input type="' + tag + '" name="response" value="' +
-                                       str(i) + '" required> ' + esc(str(choice)) + "</label>"
+            answer_controls = "".join('<label class="q-choice"><input type="' + tag + '" name="response" value="' +
+                                       str(i) + '" required> ' + md_html(choice) + "</label>"
                                        for i, choice in enumerate(choices, 1))
             if v.get("multi"):
                 answer_controls = answer_controls.replace(' required', '')
@@ -299,7 +356,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         flash = request.query_params.get("msg")
         if flash in MSG:
             body = '<div class="msg">' + MSG[flash] + "</div>" + body
-        return layout("반복 오답 재도전", user, body)
+        return layout("반복 오답 재도전", user, body, math=True)
 
     async def stuck_retry(request: Request):
         user = user_of(request)

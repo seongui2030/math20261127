@@ -404,5 +404,72 @@ class TestDashboards(unittest.TestCase):
         self.assertEqual(r["text"].count("다항식의 연산"), 2)
 
 
+class TestStuckQuestionMath(unittest.TestCase):
+    """반복 오답 다시 풀기 화면: 모든 단원의 LaTeX 가 수식으로 보이고(KaTeX), 글자 크기는 문제 풀기 화면(14px)과 같게."""
+
+    STEM = ("다음은 학생 3명의 점수이다. **옳지 않은** 것은?\n"
+            "| 학생 | 점수 |\n| --- | --- |\n| 가 | $\\frac{3}{4}$ |\n"
+            "블록 수식: \\[ \\sqrt{2}^{2}=2 \\] 그리고 $a<b$ 이다.\n"
+            "<script>alert(1)</script>")
+    CHOICES = ["① $\\{1\\} \\in\\{1, 2, \\{1\\}\\}$", "② $\\frac{1}{2}$", "③ $x^{2}$", "④ $\\sqrt{3}$", "⑤ $2 \\le 3$"]
+
+    def setUp(self):
+        self.store = FakeStore()
+        for i in range(2):
+            self.store.rows.append({"student_id": "s1", "day": TODAY, "unit_id": "U09", "qid": "QMATH",
+                                    "phase": "retry" if i else "ladder", "level": "low", "correct": False,
+                                    "answered_at": TODAY + f"T12:0{i}:00"})
+        pool = Pool([{"id": "QMATH", "unit_id": "U09", "difficulty": "low", "qtype": "multiple_choice",
+                      "stem_md": self.STEM, "choices": self.CHOICES, "answer": "4", "solution_md": "해설비밀"}])
+        self.app = make_app(self.store, question_pool=pool)
+        self.stu = cookie_for("s1", "student")
+        self.r = run(call(self.app, "/me/stuck/question", cookies=self.stu, query="qid=QMATH"))
+        self.t = self.r["text"]
+
+    def test_katex_loaded_with_same_delimiters_as_quiz(self):
+        self.assertEqual(self.r["status"], 200)
+        self.assertIn("katex.min.css", self.t)
+        self.assertIn("katex.min.js", self.t)
+        self.assertIn("auto-render.min.js", self.t)
+        self.assertIn("renderMathInElement", self.t)
+        for left in ("left:'$$'", "left:'$'", "left:'\\\\['", "left:'\\\\('"):   # 문제 풀기 화면(LATEX)과 같은 4가지
+            self.assertIn(left, self.t)
+
+    def test_stem_math_kept_and_display_math_normalized(self):
+        self.assertIn("$\\frac{3}{4}$", self.t)
+        self.assertIn("$$\\sqrt{2}^{2}=2$$", self.t)          # \[ … \] -> $$ … $$ (문제 풀기 화면과 같은 정리)
+        self.assertIn("$a&lt;b$", self.t)                      # 수식 속 < 도 안전하게(KaTeX 는 글자로 읽음)
+
+    def test_choices_math_kept(self):
+        self.assertIn("$\\{1\\} \\in\\{1, 2, \\{1\\}\\}$", self.t)
+        self.assertIn("$\\frac{1}{2}$", self.t)
+        self.assertIn('class="q-choice"', self.t)
+
+    def test_markdown_bold_breaks_and_table(self):
+        self.assertIn("<b>옳지 않은</b>", self.t)
+        self.assertIn("<br>", self.t)
+        self.assertIn("<table", self.t)
+        self.assertIn("<th>학생</th>", self.t)
+        self.assertIn("<td>가</td>", self.t)
+        self.assertNotIn("| --- |", self.t)
+
+    def test_html_in_question_is_escaped(self):
+        self.assertNotIn("<script>alert(1)</script>", self.t)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", self.t)
+
+    def test_font_size_matches_quiz_screen(self):
+        self.assertRegex(self.t, r"\.question-body\{[^}]*font-size:14px")
+        self.assertRegex(self.t, r"\.q-choice\{[^}]*font-size:14px")
+
+    def test_answer_and_solution_not_shown_before_submit(self):
+        self.assertNotIn("해설비밀", self.t)
+
+    def test_other_pages_do_not_load_katex(self):
+        for p in ("/me", "/me/stuck"):                        # 공통 CSS 의 .katex 규칙은 있어도, 프로그램은 불러오지 않아야 함
+            t = run(call(self.app, p, cookies=self.stu))["text"]
+            self.assertNotIn("katex.min.js", t, p)
+            self.assertNotIn("renderMathInElement", t, p)
+
+
 if __name__ == "__main__":
     unittest.main()
