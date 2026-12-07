@@ -31,7 +31,8 @@ from datetime import timedelta  # noqa: E402
 from app import auth  # noqa: E402
 from app import belts as B  # noqa: E402
 from app.data_source import load_areas, load_questions, load_units, visible_for  # noqa: E402
-from app.engine import LEVEL_KO, LEVELS, Pool, Rules, to_latex  # noqa: E402
+from app import reports as R  # noqa: E402
+from app.engine import LEVEL_KO, LEVELS, Pool, Rules, public_view, to_latex  # noqa: E402
 from app.intent import level_from_text, rank_questions, rank_units  # noqa: E402
 from app.images import load_stack  # noqa: E402
 from app.tutor import (Tutor, format_question_md, format_result_md,  # noqa: E402
@@ -185,6 +186,16 @@ with gr.Blocks(**_blocks_kwargs) as demo:
             mentor_pick = gr.Radio(choices=[], label="누구에게 배웠나요?", visible=False)
             mentor_btn = gr.Button("🙏 이 친구에게 배웠어요", visible=False, elem_classes="big")
         next_btn = gr.Button("다음 문제", visible=False, elem_classes="big")
+        # 문항 오류 신고 (db/008): 작은 버튼 -> 유형 고르기·한 줄 설명 -> 보내기. 제출 전이면 '건너뛰기'가 나타난다.
+        report_btn = gr.Button("🚩 문제에 오류가 있어요", size="sm", variant="secondary", visible=False)
+        with gr.Column(visible=False) as report_col:
+            report_kind = gr.Radio(choices=[(v, k) for k, v in R.KINDS.items()], label="어떤 오류인가요?")
+            report_note = gr.Textbox(label="한 줄 설명 (선택)", max_lines=2,
+                                     placeholder="예: 정답이 ③ 같아요, 그림이 안 보여요", interactive=True)
+            with gr.Row():
+                report_send = gr.Button("신고 보내기", variant="primary")
+                report_cancel = gr.Button("취소")
+        skip_btn = gr.Button("⏭ 이 문제 건너뛰기", visible=False)
 
     # 5. 결과
     with gr.Column(visible=False) as summary_col:
@@ -195,7 +206,7 @@ STEPS = {"welcome": welcome_col, "area": area_col, "unit": unit_col, "level": le
          "quiz": quiz_col, "summary": summary_col}
 ALL = [ctx, who_md, say, msg, *STEPS.values(), intent_query, intent_md, *unit_groups.values(), *area_btns.values(), *unit_btns.values(),
        *level_btns.values(), q_md, q_img, radio, checks, text, pad_col, preview_md, submit_btn, result_md, sol_img, next_btn, summary_md,
-       mentor_col, mentor_md, mentor_pick, mentor_btn]
+       mentor_col, mentor_md, mentor_pick, mentor_btn, report_btn, report_col, report_kind, report_note, skip_btn]
 
 
 def view(step: str, area: str | None = None, **kw) -> dict:
@@ -207,6 +218,7 @@ def view(step: str, area: str | None = None, **kw) -> dict:
              "text": text, "pad": pad_col, "preview": preview_md, "q_img": q_img, "sol_img": sol_img,
              "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md,
              "mentor": mentor_col, "mentor_md": mentor_md, "mentor_pick": mentor_pick, "mentor_btn": mentor_btn,
+             "report": report_btn, "report_col": report_col, "skip": skip_btn,
              **{f"lv_{lv}": b for lv, b in level_btns.items()}}
     for k, v in kw.items():
         out[names[k]] = v
@@ -325,7 +337,9 @@ def render_question(c):
     if moved and not st["session"].log:
         src, dst = moved.split("->", 1)
         note = f"ℹ️ '{LEVEL_KO[src]}' 난이도 문항이 없어 가까운 '{LEVEL_KO[dst]}' 난이도로 시작해요."
+    c["shown_qid"] = str(v["id"])                        # 오류 신고가 가리킬 문항
     return view("quiz", ctx=c, say="", msg=note,
+                report=gr.update(visible=reports_on(), interactive=True), report_col=_vis(False), skip=_vis(False),
                 q_img=gr.update(value=pic, visible=pic is not None, label=pic_label),
                 sol_img=gr.update(value=None, visible=False),
                 q_md=f"### {info['header']}" + qid_tag + "\n\n" + format_question_md(info),
@@ -368,7 +382,7 @@ def natural_start(query, c):
             out.update(pick_level(level, c))
         return out
 
-    matches = rank_questions(query, list(t.pool.by_id.values()), limit=5)
+    matches = rank_questions(query, [x for k, x in t.pool.by_id.items() if k not in t.pool.hidden], limit=5)
     if not matches or matches[0][0] < 2:
         return {intent_md: "가까운 문항을 찾지 못했어요. 단원 이름을 입력하거나 영역 카드를 골라 주세요."}
     score, q = matches[0]
@@ -411,6 +425,93 @@ def on_submit(radio_v, checks_v, text_v, c):
     last = sess.log[-1] if sess.log else {}
     if last and not last["correct"] and last["qid"] in sess.stuck:          # 방금 '반복 오답'이 됨
         out.update(mentor_offer(c, sess.unit_id, last["qid"]))
+    return out
+
+
+# ------------------------------------------------------------------ 문항 오류 신고 (db/008_question_reports.sql)
+REPORT_SEND = None                                     # 메일 보내는 함수 (None 이면 reports.notify_async). 시험에서 바꿔 끼움
+_REPORTS = {"at": 0.0, "on": False}
+REPORTS_TTL = 300                                      # 신고 표가 있는지 5분에 한 번만 확인
+
+
+def clear_reports_cache() -> None:
+    _REPORTS["at"] = 0.0
+
+
+def reports_on() -> bool:
+    """신고 버튼을 보일지: 정식 실행(저장소 있음)이고 008 SQL 을 실행했을 때."""
+    if STORE is None:
+        return False
+    if time.time() - _REPORTS["at"] > REPORTS_TTL:
+        try:
+            on = bool(STORE.reports_ready())
+        except Exception:
+            on = False
+        _REPORTS.update(at=time.time(), on=on)
+    return _REPORTS["on"]
+
+
+def load_hidden() -> int:
+    """앱 시작 때 DB 의 숨김 문항(question_flags)을 학생 출제에 적용한다."""
+    if STORE is None:
+        return 0
+    try:
+        ids = STORE.hidden_qids()
+    except Exception:
+        return 0
+    for qid in ids:
+        TUTORS["student"].pool.hide(qid)
+    return len(ids)
+
+
+def on_report_open(c):
+    return {msg: "", report_col: _vis(True), report_kind: gr.update(value=None), report_note: gr.update(value="")}
+
+
+def on_report_cancel(c):
+    return {report_col: _vis(False)}
+
+
+REPORT_MSG = {"ok": "🙏 신고 고마워! 선생님이 확인할게.", "dup": "🙏 오늘 이미 신고한 문제예요. 고마워!",
+              "limit": "오늘은 신고를 더 보낼 수 없어요(하루 10건). 선생님께 직접 알려 줘.",
+              "bad": "⚠️ 이 문제는 신고할 수 없어요.", "off": "지금은 신고 기능을 쓸 수 없어요.",
+              "fail": "⚠️ 신고를 저장하지 못했어요. 잠시 뒤 다시 해 주세요."}
+
+
+def on_report_send(kind, note, c):
+    if not c or "st" not in c or not c.get("shown_qid"):
+        return {msg: "⚠️ 신고할 문제를 찾지 못했어요."}
+    if not kind:
+        return {msg: "⚠️ 어떤 오류인지 먼저 골라 줘."}
+    t, qid, sess = T(c), c["shown_qid"], c["st"]["session"]
+    answered = sess.pending != qid
+    v = public_view(t.pool.by_id.get(qid) or {})
+    snap = {"stem": str(v.get("stem_md") or "")[:4000], "choices": list(v.get("choices") or []),
+            "figure_paths": list(v.get("figure_paths") or []), "answered": answered}   # 정답·해설은 넣지 않음
+    last = next((e for e in reversed(sess.log) if e["qid"] == qid), None) if answered else None
+    if last:
+        snap.update(correct=bool(last["correct"]), phase=last["phase"])
+    res = R.submit_report(STORE, TUTORS["student"].pool, {"uid": c.get("uid"), "role": c.get("role", "student")},
+                          qid, kind, note, "quiz", snap, send=REPORT_SEND, known=t.pool.by_id)
+    text = REPORT_MSG[res["code"]]
+    if res["code"] == "fail":
+        return {msg: text}                                # 패널은 열어 두어 다시 보낼 수 있게
+    if res["code"] == "ok" and res["hidden"]:
+        text += " 이 문제는 다른 친구들에게 잠시 숨겼어요."
+    out = {msg: text, report_col: _vis(False)}
+    if res["code"] in ("ok", "dup"):
+        out[report_btn] = gr.update(interactive=False)
+        out[skip_btn] = _vis(not answered)
+    return out
+
+
+def on_skip(c):
+    if not c or "st" not in c:
+        return go_welcome()
+    if T(c).skip(c["st"]) is None:
+        return {msg: "이미 답을 낸 문제는 건너뛸 수 없어요. '다음 문제'를 눌러 줘."}
+    out = render_question(c)
+    out[msg] = "⏭ 신고한 문제는 건너뛰었어요. 다음 문제로 가자!"
     return out
 
 
@@ -534,6 +635,10 @@ with demo:  # 버튼 연결은 반드시 Blocks 안에서 해야 합니다
     text.change(answer_preview, [text], [preview_md])
     next_btn.click(on_next, [ctx], ALL)
     mentor_btn.click(on_mentor, [mentor_pick, ctx], ALL)
+    report_btn.click(on_report_open, [ctx], ALL)                    # 🚩 문제에 오류가 있어요
+    report_cancel.click(on_report_cancel, [ctx], ALL)
+    report_send.click(on_report_send, [report_kind, report_note, ctx], ALL)
+    skip_btn.click(on_skip, [ctx], ALL)
     again_btn.click(on_again, [ctx], ALL)
 
 

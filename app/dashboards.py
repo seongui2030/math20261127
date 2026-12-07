@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import base64
+import csv
 import io
 import re
 import urllib.parse
@@ -19,10 +20,11 @@ from datetime import date, timedelta
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse
+from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 from app import auth
 from app import belts as B
+from app import reports as R
 from app.data_source import unit_names
 from app.store import (GOAL, first_day, Store, StoreError, class_today, daily_counts, month_cells, school_days_between,
                        stuck_items, streak, today_kst)
@@ -45,7 +47,13 @@ MSG = {"note_ok": "상담 메모를 저장했어요.", "note_bad": "상담 메�
        "stuck_save_bad": "답을 기록하지 못했어요. 해결 상태를 변경하지 않았습니다. 잠시 뒤 다시 시도해 주세요.",
        "mentor_logged": "🙏 고마워요! 배운 친구를 기록했어요. 가르친 친구의 멘토 단이 올라가요.",
        "mentor_pick": "배운 친구를 아래 멘토 중에서 골라 주세요.",
-       "mentor_log_bad": "기록하지 못했어요. 잠시 뒤 다시 눌러 주세요."}
+       "mentor_log_bad": "기록하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+       "report_ok": "🙏 신고 고마워! 선생님이 확인할게.", "report_dup": "🙏 오늘 이미 신고한 문제예요. 고마워!",
+       "report_limit": "오늘은 신고를 더 보낼 수 없어요(하루 10건). 선생님께 직접 알려 줘.",
+       "report_bad": "어떤 오류인지 먼저 골라 줘.", "report_off": "지금은 신고 기능을 쓸 수 없어요.",
+       "report_fail": "신고를 저장하지 못했어요. 잠시 뒤 다시 해 주세요.",
+       "report_hidden": "🙏 신고 고마워! 이 문제는 확인할 때까지 잠시 숨겼어요. 반복 오답 목록에서도 빠져요.",
+       "report_done": "처리했어요.", "report_action_bad": "처리하지 못했어요. 다시 확인해 주세요."}
 
 CSS = """
 *{box-sizing:border-box} body{margin:0;background:#f3f4f6;color:#1f2937;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
@@ -80,6 +88,8 @@ textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:
 .hot{color:#b91c1c;font-weight:700;font-size:.85rem;margin-left:6px}
 li.just{background:#fef2f2;border-left:4px solid #dc2626;border-radius:8px;padding:6px 10px;margin:6px 0}
 .mentor-box{background:#f0fdf4;border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px}
+details.report{margin:12px 0;font-size:14px}details.report summary{cursor:pointer;color:#6b7280;font-weight:600}
+.report .q-choice{margin:6px 0}
 """
 
 
@@ -177,6 +187,7 @@ def layout(title: str, user: dict, body: str, status: int = 200, math: bool = Fa
         nav.append('<a href="/teacher">👩‍🏫 교사</a>')
     if user["role"] == "admin":
         nav.append('<a href="/admin">🛠️ 관리자</a>')
+        nav.append('<a href="/admin/reports">🚩 오류 신고</a>')
     who = esc(((user.get("label") or "") + " " + (user.get("name") or "")).strip()) + " (" + ROLE_KO.get(user["role"], "") + ") · <a href=\"/logout\">로그아웃</a>"
     page = ('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(title) +
@@ -283,10 +294,14 @@ async def form_values_of(request: Request) -> dict[str, list[str]]:
     return urllib.parse.parse_qs(raw, keep_blank_values=True)
 
 
-def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, question_pool=None) -> list[tuple[str, object, list[str]]]:
+def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, question_pool=None,
+           report_send=None) -> list[tuple[str, object, list[str]]]:
+    """report_send: 오류 신고 메일 보내는 함수(None 이면 reports.notify_async)."""
     store = store or Store(cfg)
     # 지금 학생에게 출제 중인 문항. 이 밖의(퇴역·비공개) 문항은 다시 풀 수 없으므로 반복 오답·단원 띠·교사 표에서 뺀다.
-    active = set(question_pool.by_id) if question_pool is not None else None
+    def active_now():
+        """요청마다 계산: 오류 신고로 숨긴 문항도 바로 빠지게."""
+        return question_pool.active_ids() if question_pool is not None else None
 
     def user_of(request: Request):
         return auth.user_from_cookies(request.cookies, cfg.secret)
@@ -306,7 +321,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
     def stuck_rows(user: dict):
         since = today_kst() - timedelta(days=HISTORY_DAYS)
         rows = store.answers_of(user["uid"], since)
-        stuck = stuck_items([dict(r, student_id=user["uid"]) for r in rows], active=active)
+        stuck = stuck_items([dict(r, student_id=user["uid"]) for r in rows], active=active_now())
         return rows, stuck
 
     def question_figure(q: dict) -> str:
@@ -361,7 +376,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                          ('<span class="hot">⬆ 방금 +1</span>' if just else '') + '<br>' + action + '</li>')
         content = ("<ul>" + "".join(items) + "</ul>" if items else
                    '<p class="ok">미해결 반복 오답을 모두 해결했어요! 🥳</p>')
-        gone = len(stuck_items([dict(r, student_id=user["uid"]) for r in rows])) - len(stuck) if active is not None else 0
+        gone = len(stuck_items([dict(r, student_id=user["uid"]) for r in rows])) - len(stuck) if question_pool is not None else 0
         if gone > 0:
             content += ('<p class="muted">출제에서 빠진 문항 ' + str(gone) + '개는 다시 풀 수 없어서 목록에서 제외했어요. '
                         "(단원 띠에도 영향을 주지 않아요)</p>")
@@ -412,7 +427,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 '<div class="question-body">' + stem + "</div>" +
                 question_figure(q) + '<form method="post" action="/me/stuck/retry"><input type="hidden" name="qid" value="' +
                 esc(qid) + '"><div class="card">' + answer_controls + '</div><button>답 제출</button></form>' +
-                '<p><a href="/me/stuck">← 반복 오답 목록</a></p></div>')
+                report_form(qid) + '<p><a href="/me/stuck">← 반복 오답 목록</a></p></div>')
         flash = request.query_params.get("msg")
         if flash in MSG:
             body = '<div class="msg">' + MSG[flash] + "</div>" + body
@@ -449,6 +464,192 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             return RedirectResponse("/me/stuck?msg=stuck_solved", status_code=303)
         return RedirectResponse("/me/stuck?msg=stuck_wrong&hl=" + urllib.parse.quote(qid, safe=""), status_code=303)
 
+    # ------------------------------------------------------------------ 문항 오류 신고 (db/008)
+    def reports_ready() -> bool:
+        try:
+            return bool(store.reports_ready())
+        except Exception:
+            return False
+
+    def report_form(qid: str) -> str:
+        if not reports_ready():
+            return ""
+        kinds = "".join('<label class="q-choice"><input type="radio" name="kind" value="' + k + '" required> ' + esc(v) + "</label>"
+                        for k, v in R.KINDS.items())
+        return ('<details class="report"><summary>🚩 문제에 오류가 있어요</summary>'
+                '<form method="post" action="/me/stuck/report"><input type="hidden" name="qid" value="' + esc(qid) + '">'
+                "<p>어떤 오류인가요?</p>" + kinds +
+                '<p><input name="note" maxlength="' + str(R.NOTE_MAX) + '" placeholder="한 줄 설명 (선택) 예: 정답이 ③ 같아요" '
+                'style="width:100%"></p><button class="sub">신고 보내기</button></form></details>')
+
+    async def stuck_report(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        denied = student_or_forbidden(user)
+        if denied:
+            return denied
+        if not same_site(request):
+            return forbidden(user)
+        f = await form_of(request)
+        qid = f.get("qid", "")
+
+        def work():
+            _rows, stuck = stuck_rows(user)
+            q = question_pool.by_id.get(qid) if question_pool is not None else None
+            if (user["uid"], qid) not in stuck or not q:
+                return None
+            v = public_view(q)
+            snap = {"stem": str(v.get("stem_md") or "")[:4000], "choices": list(v.get("choices") or []),
+                    "figure_paths": list(v.get("figure_paths") or []), "answered": False}   # 정답·해설은 넣지 않음
+            return R.submit_report(store, question_pool, user, qid, f.get("kind"), f.get("note", ""), "stuck", snap,
+                                   send=report_send)
+        try:
+            res = await run_in_threadpool(work)
+        except StoreError:
+            res = {"code": "fail", "hidden": False}
+        if res is None:
+            return RedirectResponse("/me/stuck?msg=stuck_bad", status_code=303)
+        if res["code"] == "ok" and res["hidden"]:
+            return RedirectResponse("/me/stuck?msg=report_hidden", status_code=303)
+        return RedirectResponse("/me/stuck/question?qid=" + urllib.parse.quote(qid, safe="") + "&msg=report_" + res["code"],
+                                status_code=303)
+
+    def admin_reports(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        if user["role"] != "admin":
+            return forbidden(user)
+        if not reports_ready():
+            return layout("오류 신고", user, '<div class="card"><h1>🚩 오류 신고</h1><p>오류 신고 기능을 쓰려면 Supabase 에서 '
+                          "<code>db/008_question_reports.sql</code> 을 한 번 실행해 주세요.</p></div>")
+        try:
+            rows = store.reports_all()
+        except StoreError:
+            return sorry(user)
+        qid = request.query_params.get("qid", "")
+        hidden = question_pool.hidden if question_pool is not None else set()
+        names = unit_names()
+        flash = request.query_params.get("msg")
+        top = ('<div class="msg">' + MSG[flash] + "</div>") if flash in MSG else ""
+        if qid:
+            return layout("오류 신고 · " + qid, user, top + report_detail(qid, [r for r in rows if r["qid"] == qid], hidden, names),
+                          math=True)
+        trs = []
+        for g in R.group_reports(rows):
+            q = (question_pool.by_id.get(g["qid"]) if question_pool is not None else None) or {}
+            kinds = ", ".join(esc(R.KINDS.get(k, k)) + " " + str(n) for k, n in g["kinds"].items())
+            trs.append('<tr><td><a href="/admin/reports?qid=' + urllib.parse.quote(g["qid"], safe="") + '">' + esc(g["qid"]) +
+                       "</a></td><td>" + esc(names.get(q.get("unit_id", ""), q.get("unit_id", "-"))) + " · " +
+                       esc(B.LEVEL_KO.get(q.get("difficulty"), "-")) + "</td><td>" + str(g["reporters"]) + "명</td><td>" + kinds +
+                       "</td><td>" + esc(R.STATUS.get(g["status"], g["status"])) + "</td><td>" +
+                       ('<span class="bad">🙈 숨김</span>' if g["qid"] in hidden else "출제 중") + "</td><td>" +
+                       esc(str(g["last_at"])[:16].replace("T", " ")) + "</td></tr>")
+        open_n = sum(1 for g in R.group_reports(rows) if g["status"] in R.OPEN)
+        body = (top + '<h1>🚩 오류 신고</h1><div class="kpis"><div class="kpi"><b>' + str(open_n) + '</b><span>처리할 문항</span></div>'
+                '<div class="kpi"><b>' + str(len(hidden)) + '</b><span>숨긴 문항</span></div></div>'
+                '<div class="card scroll"><p><a href="/admin/reports.csv">⬇️ CSV 내려받기</a> '
+                '<span class="muted">(보정 작업 목록으로 쓰세요)</span></p><table><tr><th>문항</th><th>단원·난이도</th><th>신고</th>'
+                "<th>유형</th><th>상태</th><th>숨김</th><th>최근 신고</th></tr>" +
+                ("".join(trs) or '<tr><td colspan="7">아직 신고가 없어요 👍</td></tr>') + "</table>"
+                '<p class="muted">서로 다른 학생 ' + str(R.AUTO_HIDE_STUDENTS) + "명 이상 또는 교사·관리자 1명이 신고하면 학생 출제에서 "
+                "자동으로 숨겨요. 고친 뒤 '다시 공개'를 누르세요.</p></div>")
+        return layout("오류 신고", user, body)
+
+    def report_detail(qid: str, rows: list[dict], hidden: set, names: dict) -> str:
+        q = question_pool.by_id.get(qid) if question_pool is not None else None
+        if q:
+            choices = "".join('<div class="q-choice">' + md_html(c) + "</div>" for c in (q.get("choices") or []))
+            src = ('<p class="muted">' + esc(names.get(q.get("unit_id", ""), q.get("unit_id", ""))) + " · 난이도 " +
+                   esc(B.LEVEL_KO.get(q.get("difficulty"), "미상")) + '</p><div class="question-body">' + md_html(q.get("stem_md")) +
+                   "</div>" + question_figure(q) + choices +
+                   "<p><b>정답:</b> " + esc(str(q.get("answer", ""))) +
+                   (" <span class=\"muted\">(허용: " + esc(", ".join(map(str, q.get("accepted_answers") or []))) + ")</span>"
+                    if q.get("accepted_answers") else "") + "</p>"
+                   '<div class="question-body"><b>해설</b><br>' + md_html(q.get("solution_md") or "(없음)") + "</div>")
+        else:
+            src = '<p class="muted">학생 출제 목록에 없는 문항이에요(검수 전 초안이거나 퇴역). 아래 신고 당시 지문을 참고하세요.</p>'
+        trs = []
+        for r in rows:
+            snap = r.get("snapshot") or {}
+            state = ("제출 후 · " + ("정답" if snap.get("correct") else "오답")) if snap.get("answered") else "제출 전"
+            trs.append("<tr><td>" + esc(str(r.get("created_at", ""))[:16].replace("T", " ")) + "</td><td>" +
+                       esc(ROLE_KO.get(r.get("reporter_role"), "")) + "</td><td>" + esc(R.KINDS.get(r["kind"], r["kind"])) +
+                       "</td><td>" + ("문제 풀기" if r.get("screen") == "quiz" else "반복 오답") + " · " + state + "</td><td>" +
+                       esc(r.get("note") or "") + "</td><td>" + esc(R.STATUS.get(r.get("status"), r.get("status") or "")) + "</td></tr>")
+        if not q and rows:
+            snap = rows[0].get("snapshot") or {}
+            src += '<div class="question-body">' + md_html(snap.get("stem")) + "</div>" + \
+                "".join('<div class="q-choice">' + md_html(c) + "</div>" for c in (snap.get("choices") or []))
+        is_hidden = qid in hidden
+        hq = '<input type="hidden" name="qid" value="' + esc(qid) + '">'
+        opts = "".join('<option value="status_' + k + '">' + esc(v) + "</option>" for k, v in R.STATUS.items())
+        last_note = next((r.get("admin_note") for r in rows if r.get("admin_note")), "")
+        actions = ('<form class="inline" method="post" action="/admin/reports/action">' + hq +
+                   '<input type="hidden" name="action" value="' + ("unhide" if is_hidden else "hide") + '"><button' +
+                   (' class="sub"' if is_hidden else "") + ">" + ("다시 공개" if is_hidden else "🙈 학생 출제에서 숨기기") + "</button></form>"
+                   '<form method="post" action="/admin/reports/action" style="margin-top:10px">' + hq +
+                   '상태 <select name="action">' + opts + '</select> <input name="admin_note" maxlength="500" placeholder="관리자 메모" '
+                   'value="' + esc(last_note or "") + '"> <button>저장</button></form>')
+        return ('<p><a href="/admin/reports">← 신고 목록</a></p><h1>🚩 ' + esc(qid) + " " +
+                ('<span class="bad">🙈 숨김</span>' if is_hidden else '<span class="ok">출제 중</span>') + "</h1>"
+                '<div class="card">' + actions + "</div>"
+                '<div class="card"><h2>문항</h2>' + src + "</div>"
+                '<div class="card scroll"><h2>신고 ' + str(len(rows)) + "건</h2><table><tr><th>시각</th><th>신고자</th><th>유형</th>"
+                "<th>화면</th><th>메모</th><th>상태</th></tr>" + "".join(trs) + "</table></div>")
+
+    async def admin_report_action(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        if user["role"] != "admin" or not same_site(request):
+            return forbidden(user)
+        f = await form_of(request)
+        qid, action, note = f.get("qid", ""), f.get("action", ""), " ".join((f.get("admin_note") or "").split())[:500]
+        back = "/admin/reports?qid=" + urllib.parse.quote(qid, safe="") + "&msg="
+
+        def work():
+            if action in ("hide", "unhide"):
+                ok = store.set_hidden(qid, action == "hide", "admin", user["uid"])
+                if ok and question_pool is not None:
+                    (question_pool.hide if action == "hide" else question_pool.unhide)(qid)
+                return ok
+            if action.startswith("status_") and action[7:] in R.STATUS:
+                return store.set_report_status(qid, action[7:], note, user["uid"])
+            return None
+        if not qid:
+            return RedirectResponse("/admin/reports", status_code=303)
+        try:
+            res = await run_in_threadpool(work)
+        except StoreError:
+            res = False
+        if res is None:
+            return RedirectResponse(back + "report_action_bad", status_code=303)
+        return RedirectResponse(back + ("report_done" if res else "report_action_bad"), status_code=303)
+
+    def admin_reports_csv(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        if user["role"] != "admin":
+            return forbidden(user)
+        try:
+            rows = store.reports_all()
+        except StoreError:
+            return sorry(user)
+        hidden = question_pool.hidden if question_pool is not None else set()
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["qid", "unit_id", "difficulty", "status", "hidden", "reporters", "kinds", "notes", "last_at"])
+        for g in R.group_reports(rows):
+            q = (question_pool.by_id.get(g["qid"]) if question_pool is not None else None) or {}
+            w.writerow([g["qid"], q.get("unit_id", ""), q.get("difficulty", ""), g["status"], "yes" if g["qid"] in hidden else "no",
+                        g["reporters"], ";".join(f"{k}:{n}" for k, n in g["kinds"].items()),
+                        " / ".join(r["note"] for r in g["rows"] if r.get("note")), g["last_at"]])
+        return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="question_reports.csv"'})
+
     def stuck_mentors(user: dict, unit_id: str):
         """다시 풀기 화면의 멘토: (학급 id, [멘토]) — 풀이 화면(app.main.mentor_offer)과 같은 규칙.
         같은 반·그 단원 검은띠·멘토 신청·본인 제외·학급 연결 켜짐. 멘토 표(007)가 없거나 조회 실패면 None."""
@@ -464,7 +665,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             students = store.students_of([cid])
             ids = [s["id"] for s in students]
             rows = store.answers_of_many(ids, today_kst() - timedelta(days=HISTORY_DAYS))
-            view = B.class_view(students, rows, store.mentor_optins(ids), store.taught_counts(ids), active)
+            view = B.class_view(students, rows, store.mentor_optins(ids), store.taught_counts(ids), active_now())
             return cid, B.mentors_for(view, unit_id, user["uid"])
         except StoreError:
             return None
@@ -553,7 +754,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 '<div class="kpi"><b>' + str(black_days) + '일</b><span>이번 달 검은띠 날</span></div></div>'
                 '<div class="card"><p>' + goal_txt + "</p>" + month_nav("/me", y, m) +
                 calendar_html(month_cells(daily, y, m, today, exc, since=first_day(rows) or date.max, belts=day_b)) + legend() + "</div>"
-                '<div class="card"><h2>🥋 단원 띠</h2>' + unit_belt_table(rows, taught, active) + "</div>" +
+                '<div class="card"><h2>🥋 단원 띠</h2>' + unit_belt_table(rows, taught, active_now()) + "</div>" +
                 mentor_card(rows, ready, opted, taught, learned))
         flash = request.query_params.get("msg")
         if flash in MSG:
@@ -563,7 +764,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
     def mentor_card(rows, ready, opted, taught, learned) -> str:
         if not ready:
             return ""
-        blacks = [names_of(u) for u, v in B.student_belts(rows, active).items() if v["belt"] == "black"]
+        blacks = [names_of(u) for u, v in B.student_belts(rows, active_now()).items() if v["belt"] == "black"]
         head = ('<div class="card"><h2>🤝 멘토 (가르치며 배우기)</h2>'
                 "<p>친구에게 가르친 횟수 <b>" + str(taught) + "회</b> · 친구에게 배운 횟수 <b>" + str(learned) + "회</b></p>")
         if not blacks:
@@ -629,11 +830,11 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         except StoreError:
             return sorry(user)
         since14 = (today - timedelta(days=14)).isoformat()
-        stats = class_today(mine, [r for r in rows if str(r["day"]) >= since14], today, exc, active=active)
+        stats = class_today(mine, [r for r in rows if str(r["day"]) >= since14], today, exc, active=active_now())
         by_sid: dict[str, list] = {}
         for r in rows:
             by_sid.setdefault(r["student_id"], []).append(r)
-        belt_cnt = {sid: [v["belt"] for v in B.student_belts(rs, active).values()] for sid, rs in by_sid.items()}
+        belt_cnt = {sid: [v["belt"] for v in B.student_belts(rs, active_now()).values()] for sid, rs in by_sid.items()}
         met = sum(1 for s in stats if s["met"])
         started = sum(1 for s in stats if s["answered"] > 0)
         pending_n = sum(1 for s in stats if s["pending"])
@@ -685,7 +886,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         if not ready:
             return ('<div class="card"><h2>🤝 멘토 연결</h2><p class="muted">멘토 기능을 쓰려면 Supabase 에서 '
                     "<code>db/007_mentoring.sql</code> 을 한 번 실행해 주세요.</p></div>")
-        view = B.class_view(mine, rows, optins, taught, active)
+        view = B.class_view(mine, rows, optins, taught, active_now())
         names = unit_names()
         trs = []
         for uid, v in sorted(view.items(), key=lambda kv: (-len(kv[1]["stuck"]), names.get(kv[0], kv[0]))):
@@ -748,7 +949,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         except StoreError:
             return sorry(user)
         daily = daily_counts(rows)
-        stuck = stuck_items([dict(r, student_id=sid) for r in rows], active=active)
+        stuck = stuck_items([dict(r, student_id=sid) for r in rows], active=active_now())
         units: dict[str, list] = {}
         for r in rows:
             u = units.setdefault(r["unit_id"], [0, 0])
@@ -769,7 +970,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 legend() + "</div>"
                 '<div class="card"><h2>반복 오답 문항</h2>' + stuck_html + "</div>"
                 '<div class="card"><h2>🥋 단원 띠 <span class="muted">(멘토로 가르친 횟수 ' + str(taught) + "회)</span></h2>" +
-                unit_belt_table(rows, taught, active) + "</div>"
+                unit_belt_table(rows, taught, active_now()) + "</div>"
                 '<div class="card scroll"><h2>최근 풀이한 단원 (다시 풀기 포함)</h2><table><tr><th>단원</th><th>푼 횟수</th><th>정답</th></tr>' +
                 unit_rows + "</table></div>"
                 '<div class="card"><h2>📝 상담 메모</h2>'
@@ -926,6 +1127,8 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
     return [("/me", me, ["GET"]), ("/me/stuck", stuck_list, ["GET"]),
             ("/me/stuck/question", stuck_question, ["GET"]), ("/me/stuck/retry", stuck_retry, ["POST"]),
             ("/me/stuck/mentor", stuck_mentor, ["POST"]),
+            ("/me/stuck/report", stuck_report, ["POST"]), ("/admin/reports", admin_reports, ["GET"]),
+            ("/admin/reports.csv", admin_reports_csv, ["GET"]), ("/admin/reports/action", admin_report_action, ["POST"]),
             ("/me/mentor", me_mentor, ["POST"]), ("/teacher", teacher, ["GET"]),
             ("/teacher/student", teacher_student, ["GET"]), ("/teacher/note", teacher_note, ["POST"]),
             ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"])]

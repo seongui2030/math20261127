@@ -316,6 +316,7 @@ class Pool:
 
     def __init__(self, questions: Iterable[dict]):
         self.by_id: dict[str, dict] = {}
+        self.hidden: set[str] = set()          # 오류 신고로 잠시 숨긴 문항(출제·반복 오답에서 빠짐, 원본은 by_id 에 남김)
         self._cell: dict[tuple[str, str], list[dict]] = defaultdict(list)
         for q in questions:
             qid = str(q.get("id") or q.get("source_ref"))
@@ -326,7 +327,18 @@ class Pool:
             self._cell[(q["unit_id"], q["difficulty"])].append(q)
 
     def cell(self, unit_id: str, level: str) -> list[dict]:
-        return self._cell.get((unit_id, level), [])
+        cs = self._cell.get((unit_id, level), [])
+        return [q for q in cs if q["id"] not in self.hidden] if self.hidden else cs
+
+    def hide(self, qid: str) -> None:
+        self.hidden.add(str(qid))
+
+    def unhide(self, qid: str) -> None:
+        self.hidden.discard(str(qid))
+
+    def active_ids(self) -> set[str]:
+        """지금 출제 중인 문항 id (숨긴 문항 제외)."""
+        return set(self.by_id) - self.hidden
 
     def counts(self, unit_id: str) -> dict[str, int]:
         return {lv: len(self.cell(unit_id, lv)) for lv in LEVELS}
@@ -400,6 +412,11 @@ def next_question(s: Session, pool: Pool, seen: Iterable[str] = (), rng: random.
     if s.finished:
         return None
     seen = set(seen)
+    if pool.hidden:                                       # 풀던 중에 숨긴 문항(오류 신고)은 내지 않는다
+        if s.pending in pool.hidden:
+            s.asked.append(s.pending) if s.pending not in s.asked else None
+            s.pending = None
+        s.retry = [r for r in s.retry if r["qid"] not in pool.hidden]
     if s.pending:                                         # 아직 안 푼 문제가 있으면 그대로 다시 보여 줌
         q = pool.by_id[s.pending]
         return q, ("retry" if any(r["qid"] == s.pending for r in s.retry) else "ladder")
@@ -420,6 +437,18 @@ def next_question(s: Session, pool: Pool, seen: Iterable[str] = (), rng: random.
     q = rng.choice(fresh)
     s.pending = q["id"]
     return q, "ladder"
+
+
+def skip_question(s: Session, pool: Pool) -> str | None:
+    """풀던 문제를 기록 없이 건너뛴다(오류 신고한 문제). 다시 내지 않고, 재도전 대기열에서도 뺀다."""
+    qid = s.pending
+    if not qid:
+        return None
+    s.pending = None
+    s.asked.append(qid) if qid not in s.asked else None
+    s.retry = [r for r in s.retry if r["qid"] != qid]
+    s.flags.add(f"skipped:{qid}")
+    return qid
 
 
 def _ladder_candidates(s: Session, pool: Pool) -> list[dict]:

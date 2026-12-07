@@ -259,5 +259,50 @@ class ThinUnitTests(unittest.TestCase):
         self.assertEqual(s.level, "high")                                             # 맞히면 '상'으로
 
 
+class HiddenAndSkipTests(unittest.TestCase):
+    """오류 신고로 숨긴 문항은 출제에서 빠지고, 신고한 문제는 기록 없이 건너뛸 수 있다."""
+
+    def test_hidden_question_not_picked_and_unhide_restores(self):
+        from app.engine import Pool as P
+        pool = P([mc("A", diff="low"), mc("B", diff="low")])
+        pool.hide("A")
+        self.assertEqual([x["id"] for x in pool.cell("U01", "low")], ["B"])
+        self.assertEqual(pool.counts("U01")["low"], 1)
+        self.assertEqual(pool.active_ids(), {"B"})
+        self.assertIn("A", pool.by_id)                                  # 원본은 남김(관리자 화면·다시 공개용)
+        pool.unhide("A")
+        self.assertEqual(pool.active_ids(), {"A", "B"})
+
+    def test_pending_and_retry_of_hidden_question_dropped(self):
+        pool = make_pool()
+        s = start_session(pool, "U01", "low")
+        q, _ = next_question(s, pool, rng=random.Random(1))
+        pool.hide(q["id"])
+        q2, _ = next_question(s, pool, rng=random.Random(1))
+        self.assertNotEqual(q2["id"], q["id"])
+        record_answer(s, pool, "5")                                     # 틀림 -> 재도전 대기열
+        self.assertTrue(any(r["qid"] == q2["id"] for r in s.retry))
+        pool.hide(q2["id"])
+        for _ in range(20):
+            got = next_question(s, pool, rng=random.Random(2))
+            if got is None:
+                break
+            self.assertNotEqual(got[0]["id"], q2["id"])
+            record_answer(s, pool, "1")
+        self.assertFalse(any(r["qid"] == q2["id"] for r in s.retry))
+
+    def test_skip_question_moves_on_without_record(self):
+        from app.engine import skip_question
+        pool = make_pool()
+        s = start_session(pool, "U01", "low")
+        q, _ = next_question(s, pool, rng=random.Random(3))
+        self.assertEqual(skip_question(s, pool), q["id"])
+        self.assertEqual(s.log, [])
+        self.assertIsNone(s.pending)
+        q2, _ = next_question(s, pool, rng=random.Random(3))
+        self.assertNotEqual(q2["id"], q["id"])
+        self.assertIsNone(skip_question(start_session(pool, "U01", "low"), pool))   # 풀던 문제가 없으면 아무 일 없음
+
+
 if __name__ == "__main__":
     unittest.main()

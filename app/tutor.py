@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.engine import (LEVEL_KO, LEVELS, Pool, Rules, next_question, public_view,
-                        record_answer, start_session, summary)
+                        record_answer, skip_question, start_session, summary)
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG_DIR = ROOT / "data" / "sessions"
@@ -77,6 +77,10 @@ class Tutor:
 
     def submit(self, st: dict, response) -> dict:
         return record_answer(st["session"], self.pool, response)
+
+    def skip(self, st: dict) -> str | None:
+        """풀던 문제를 기록 없이 건너뛴다(오류 신고한 문제)."""
+        return skip_question(st["session"], self.pool)
 
     def log_answer(self, st: dict, res: dict, who: str = "teacher") -> None:
         """제출할 때마다 한 줄씩 남긴다(도중에 닫아도 풀이가 남도록). 정답·본문은 넣지 않는다."""

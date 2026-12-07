@@ -64,6 +64,7 @@ class FakeStore(Store):
     def class_mentoring_on(self, cid): return self.class_on
     def set_mentor_optin(self, uid, on): self.optin_set = (uid, on); return True
     def set_class_mentoring(self, cid, on, by): self.class_set = (cid, on, by); return True
+    def reports_ready(self): return False                     # 오류 신고 표(db/008) 없음 (실제 네트워크 호출 방지)
 
 
 def cookie_for(uid, role, email="x@x"):
@@ -687,6 +688,164 @@ class TestStuckQuestionHtmlTable(unittest.TestCase):
                      query="qid=QTAB"))["text"]
         self.assertIn('<td colspan="11">잎</td>', t)
         self.assertNotIn("&lt;table&gt;", t)
+
+
+class ReportDashStore(FakeStore):
+    """FakeStore + 오류 신고 표(db/008)."""
+
+    def __init__(self):
+        super().__init__()
+        self.reports, self.flags, self.status_set, self.report_ready, self.add_ok = [], {}, [], True, True
+
+    def reports_ready(self): return self.report_ready
+    def reports_count_today(self, uid): return sum(1 for r in self.reports if r["reporter_id"] == uid)
+    def reports_for(self, qid): return [r for r in self.reports if r["qid"] == qid]
+    def reports_all(self, limit=1000): return list(reversed(self.reports))
+    def hidden_qids(self): return {k for k, v in self.flags.items() if v[0]}
+
+    def add_report(self, row):
+        if not self.add_ok:
+            return False
+        if any(r["qid"] == row["qid"] and r["reporter_id"] == row["reporter_id"] for r in self.reports):
+            return "dup"
+        self.reports.append(dict(row, status="new", created_at=TODAY + "T12:%02d" % len(self.reports), admin_note=""))
+        return "ok"
+
+    def set_hidden(self, qid, hidden, reason, by):
+        self.flags[qid] = (hidden, reason, by)
+        return True
+
+    def set_report_status(self, qid, status, note, by):
+        self.status_set.append((qid, status, note, by))
+        for r in self.reports:
+            if r["qid"] == qid:
+                r["status"], r["admin_note"] = status, note
+        return True
+
+
+class TestQuestionReports(unittest.TestCase):
+    """반복 오답 다시 풀기의 오류 신고 + 관리자 신고 처리 화면(/admin/reports)."""
+
+    def setUp(self):
+        self.store, self.mails = ReportDashStore(), []
+        for uid in ("s1", "s2"):
+            for i in range(2):
+                self.store.rows.append({"student_id": uid, "day": TODAY, "unit_id": "U1", "qid": "QSTUCK",
+                                        "phase": "retry" if i else "ladder", "level": "low", "correct": False,
+                                        "answered_at": TODAY + f"T12:0{i}:00"})
+        self.pool = Pool([{"id": "QSTUCK", "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
+                           "stem_md": "문제 본문", "answer": "123456", "solution_md": "해설 비밀"},
+                          {"id": "QOTHER", "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
+                           "stem_md": "다른 문제", "answer": "1", "solution_md": "x"}])
+        self.app = Guard(Starlette(routes=[Route(p, fn, methods=mm) for p, fn, mm in dashboards.routes(
+            CFG, self.store, None, self.pool, report_send=lambda s, b: self.mails.append(s))]), secret=CFG.secret)
+        self.s1, self.s2 = cookie_for("s1", "student"), cookie_for("s2", "student")
+        self.tea, self.adm = cookie_for("t1", "teacher"), cookie_for("a1", "admin", "seongui2030@gmail.com")
+
+    def post(self, path, form, cookies, origin=None):
+        return run(call(self.app, path, "POST", cookies, form, origin=origin))
+
+    def get(self, path, cookies, query=""):
+        return run(call(self.app, path, cookies=cookies, query=query))
+
+    def report(self, cookies, qid="QSTUCK", kind="answer", note=""):
+        return self.post("/me/stuck/report", {"qid": qid, "kind": kind, "note": note}, cookies)
+
+    # ---- 학생: 다시 풀기 화면 신고
+    def test_retry_page_has_report_form(self):
+        t = self.get("/me/stuck/question", self.s1, "qid=QSTUCK")["text"]
+        self.assertIn('action="/me/stuck/report"', t)
+        for k in ("stem", "figure", "answer", "math", "other"):
+            self.assertIn('name="kind" value="' + k + '"', t)
+        self.store.report_ready = False
+        t = self.get("/me/stuck/question", self.s1, "qid=QSTUCK")["text"]
+        self.assertNotIn('action="/me/stuck/report"', t)
+
+    def test_report_saved_and_mailed(self):
+        r = self.report(self.s1, note="정답이 이상해요")
+        self.assertEqual(r["loc"], "/me/stuck/question?qid=QSTUCK&msg=report_ok")
+        row = self.store.reports[0]
+        self.assertEqual((row["qid"], row["reporter_id"], row["screen"], row["note"]), ("QSTUCK", "s1", "stuck", "정답이 이상해요"))
+        self.assertNotIn("123456", str(row["snapshot"]))
+        self.assertEqual(len(self.mails), 1)
+        self.assertIn("고마워", self.get("/me/stuck/question", self.s1, "qid=QSTUCK&msg=report_ok")["text"])
+
+    def test_report_rules(self):
+        self.assertEqual(self.report(self.s1, qid="QOTHER")["loc"], "/me/stuck?msg=stuck_bad")      # 내 반복 오답이 아님
+        self.assertEqual(self.report(self.s1, kind="")["loc"], "/me/stuck/question?qid=QSTUCK&msg=report_bad")
+        self.assertEqual(self.post("/me/stuck/report", {"qid": "QSTUCK", "kind": "answer"}, self.s1,
+                                   origin="https://evil.example")["status"], 403)
+        self.assertEqual(self.report(self.tea)["status"], 403)
+        self.report(self.s1)
+        self.assertEqual(self.report(self.s1)["loc"], "/me/stuck/question?qid=QSTUCK&msg=report_dup")
+        self.store.add_ok = False
+        self.assertEqual(self.report(self.s2)["loc"], "/me/stuck/question?qid=QSTUCK&msg=report_fail")
+
+    def test_two_students_hide_and_it_leaves_stuck_list(self):
+        self.report(self.s1)
+        r = self.report(self.s2)
+        self.assertEqual(r["loc"], "/me/stuck?msg=report_hidden")
+        self.assertNotIn("QSTUCK", self.pool.active_ids())
+        self.assertEqual(self.store.flags["QSTUCK"], (True, "auto", "s2"))
+        t = self.get("/me/stuck", self.s1)["text"]
+        self.assertNotIn("qid=QSTUCK", t)
+        self.assertEqual(self.get("/me/stuck/question", self.s1, "qid=QSTUCK")["status"], 404)
+
+    # ---- 관리자
+    def test_admin_list_and_detail(self):
+        self.report(self.s1, note="<b>정답</b> 이상")
+        self.report(self.s2, kind="figure")
+        t = self.get("/admin/reports", self.adm)["text"]
+        self.assertEqual(self.get("/admin/reports", self.adm)["status"], 200)
+        self.assertIn("QSTUCK", t)
+        self.assertIn("숨김", t)
+        self.assertIn("qid=QSTUCK", t)
+        d = self.get("/admin/reports", self.adm, "qid=QSTUCK")["text"]
+        self.assertIn("123456", d)                               # 관리자는 정답·해설 확인
+        self.assertIn("해설 비밀", d)
+        self.assertIn("&lt;b&gt;정답&lt;/b&gt; 이상", d)          # 학생 메모는 이스케이프
+        self.assertNotIn("<b>정답</b> 이상", d)
+        self.assertIn('action="/admin/reports/action"', d)
+
+    def test_admin_only(self):
+        for ck in (self.s1, self.tea):
+            self.assertEqual(self.get("/admin/reports", ck)["status"], 403)
+            self.assertEqual(self.get("/admin/reports.csv", ck)["status"], 403)
+            self.assertEqual(self.post("/admin/reports/action", {"qid": "QSTUCK", "action": "hide"}, ck)["status"], 403)
+        self.assertNotIn("QSTUCK", self.store.flags)
+
+    def test_admin_hide_unhide_and_status(self):
+        self.report(self.s1)
+        r = self.post("/admin/reports/action", {"qid": "QSTUCK", "action": "hide"}, self.adm)
+        self.assertEqual(r["loc"], "/admin/reports?qid=QSTUCK&msg=report_done")
+        self.assertNotIn("QSTUCK", self.pool.active_ids())
+        self.assertEqual(self.store.flags["QSTUCK"], (True, "admin", "a1"))
+        self.post("/admin/reports/action", {"qid": "QSTUCK", "action": "unhide"}, self.adm)
+        self.assertIn("QSTUCK", self.pool.active_ids())
+        self.post("/admin/reports/action", {"qid": "QSTUCK", "action": "status_fixed", "admin_note": "정답 수정"}, self.adm)
+        self.assertEqual(self.store.status_set[-1], ("QSTUCK", "fixed", "정답 수정", "a1"))
+        bad = self.post("/admin/reports/action", {"qid": "QSTUCK", "action": "drop_table"}, self.adm)
+        self.assertEqual(bad["loc"], "/admin/reports?qid=QSTUCK&msg=report_action_bad")
+        self.assertEqual(self.post("/admin/reports/action", {"qid": "QSTUCK", "action": "hide"}, self.adm,
+                                   origin="https://evil.example")["status"], 403)
+
+    def test_admin_csv(self):
+        self.report(self.s1, note="메모, 쉼표")
+        r = self.get("/admin/reports.csv", self.adm)
+        self.assertEqual(r["status"], 200)
+        ctype = next(v.decode() for k, v in r["headers"] if k == b"content-type")
+        self.assertIn("text/csv", ctype)
+        self.assertIn("QSTUCK", r["text"])
+        self.assertIn('"메모, 쉼표"', r["text"])
+
+    def test_admin_nav_link(self):
+        self.assertIn('href="/admin/reports"', self.get("/admin", self.adm)["text"])
+        self.assertNotIn('href="/admin/reports"', self.get("/me", self.s1)["text"])
+
+    def test_tables_missing_admin_page_explains(self):
+        self.store.report_ready = False
+        t = self.get("/admin/reports", self.adm)["text"]
+        self.assertIn("008_question_reports.sql", t)
 
 
 class TestRetiredStuckExcluded(unittest.TestCase):

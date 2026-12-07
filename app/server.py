@@ -169,6 +169,9 @@ def create_app():
     import gradio as gr
     from app import main as ui
 
+    n_hidden = ui.load_hidden()                         # 오류 신고로 숨긴 문항(db/008)을 학생 출제에서 뺀다
+    if n_hidden:
+        print(f"[오류 신고] 숨긴 문항 {n_hidden}개를 학생 출제에서 뺐어요.")
     app = FastAPI()
     for path, fn in build_routes(cfg):
         app.add_route(path, fn, methods=["GET"])

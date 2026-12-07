@@ -195,6 +195,47 @@ class Store:
         rows = self._try_get(f"class_settings?class_id=eq.{urllib.parse.quote(class_id)}&select=mentoring_on", [])
         return bool(rows[0]["mentoring_on"]) if rows else True
 
+    # ---------------------------------------------------------- 문항 오류 신고 (db/008)
+    def reports_ready(self) -> bool:
+        """008 SQL 을 실행했는지 (신고 표를 읽을 수 있는지)."""
+        return self._try_get("question_issue_reports?select=id&limit=1", None) is not None
+
+    def add_report(self, row: dict):
+        """'ok' / 'dup'(같은 사람·문항·날 이미 있음) / False(실패)."""
+        status, _ = self.http("POST", self._url("question_issue_reports"), self._headers(Prefer="return=minimal"), row)
+        if status == 409:
+            return "dup"
+        return "ok" if 200 <= status < 300 else False
+
+    def reports_count_today(self, uid: str) -> int:
+        q = urllib.parse.quote
+        return len(self.get(f"question_issue_reports?reporter_id=eq.{q(uid)}&day=eq.{today_kst().isoformat()}&select=id&limit=100"))
+
+    def reports_for(self, qid: str) -> list[dict]:
+        q = urllib.parse.quote
+        return self.get(f"question_issue_reports?qid=eq.{q(qid, safe='')}&select=reporter_id,reporter_role,kind,status"
+                        "&order=created_at.asc&limit=1000")
+
+    def reports_all(self, limit: int = 1000) -> list[dict]:
+        return self.get("question_issue_reports?select=id,qid,reporter_id,reporter_role,kind,note,screen,snapshot,status,"
+                        f"admin_note,created_at&order=created_at.desc&limit={int(limit)}")
+
+    def set_report_status(self, qid: str, status: str, note: str, by: str) -> bool:
+        q = urllib.parse.quote
+        body = {"status": status, "admin_note": (note or "")[:500], "resolved_by": by,
+                "resolved_at": datetime.now(timezone.utc).isoformat() if status not in ("new", "checking") else None}
+        return self.send("PATCH", f"question_issue_reports?qid=eq.{q(qid, safe='')}", body)
+
+    def hidden_qids(self) -> set[str]:
+        rows = self._try_get("question_flags?hidden=eq.true&select=qid&limit=10000", [])
+        return {r["qid"] for r in rows}
+
+    def set_hidden(self, qid: str, hidden: bool, reason: str, by: str) -> bool:
+        return self.send("POST", "question_flags?on_conflict=qid",
+                         {"qid": qid, "hidden": bool(hidden), "reason": reason, "updated_by": by,
+                          "updated_at": datetime.now(timezone.utc).isoformat()},
+                         prefer="resolution=merge-duplicates,return=minimal")
+
     def mentoring_ready(self) -> bool:
         """007 SQL 을 실행했는지 (멘토 표를 읽을 수 있는지)."""
         return self._try_get("mentoring_log?select=id&limit=1", None) is not None
