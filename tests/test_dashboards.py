@@ -182,7 +182,7 @@ class TestDashboards(unittest.TestCase):
         self.assertIsNone(belts.student_belts(self.store.rows)["U1"]["belt"])
         wrong = run(call(app, "/me/stuck/retry", "POST", self.stu,
                          {"qid": "QSTUCK", "response": "0"}))
-        self.assertEqual((wrong["status"], wrong["loc"]), (303, "/me/stuck?msg=stuck_wrong"))
+        self.assertEqual((wrong["status"], wrong["loc"]), (303, "/me/stuck?msg=stuck_wrong&hl=QSTUCK"))
         self.assertEqual(self.store.rows[-1]["phase"], "retry")
         self.assertFalse(self.store.rows[-1]["correct"])
         r = run(call(app, "/me/stuck", cookies=self.stu))
@@ -469,6 +469,166 @@ class TestStuckQuestionMath(unittest.TestCase):
             t = run(call(self.app, p, cookies=self.stu))["text"]
             self.assertNotIn("katex.min.js", t, p)
             self.assertNotIn("renderMathInElement", t, p)
+
+
+class MentorStore(FakeStore):
+    """두 반: c1(김하나=멘티 s1, 이멘토=멘토 s2), c2(박다른반=멘토 s3). 단원 U1."""
+
+    def __init__(self):
+        super().__init__()
+        self.classes = [{"id": "c1", "school_year": 2026, "grade": 1, "class_no": 3},
+                        {"id": "c2", "school_year": 2026, "grade": 1, "class_no": 4}]
+        self.students = [{"id": "s1", "name": "김하나", "email": "a@x", "class_id": "c1", "student_no": 1},
+                         {"id": "s2", "name": "이멘토", "email": "b@x", "class_id": "c1", "student_no": 2},
+                         {"id": "s3", "name": "박다른반", "email": "c@x", "class_id": "c2", "student_no": 1}]
+        self.rows = [{"student_id": sid, "day": TODAY, "unit_id": "U1", "qid": f"{sid}-H{i}", "phase": "ladder",
+                      "correct": True, "level": "high", "answered_at": TODAY + f"T10:0{i}:00"}
+                     for sid in ("s2", "s3") for i in range(5)]
+        self.optins, self.taught = {"s2", "s3"}, {"s2": 3}
+        self.logged, self.mentor_log_ok = [], True
+
+    def classes_for(self, user):
+        if user["role"] == "student":
+            cid = next((s["class_id"] for s in self.students if s["email"] == user.get("email")), None)
+            return [c for c in self.classes if c["id"] == cid]
+        return super().classes_for(user)
+
+    def log_mentoring(self, mid, uid, unit, qid):
+        if not self.mentor_log_ok:
+            return False
+        self.logged.append((mid, uid, unit, qid))
+        return True
+
+
+class TestStuckColorsAndMentors(unittest.TestCase):
+    """반복 오답: 누적 횟수 색 구분 + 방금 또 틀린 문항 강조 + 다시 풀기 화면의 같은 반 멘토(이름 + 배웠어요 버튼)."""
+
+    def setUp(self):
+        self.store = MentorStore()
+        self.changed = []
+        self.pool = Pool([{"id": q, "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
+                           "stem_md": "문제 " + q, "answer": "7", "solution_md": "해설"} for q in ("Q2", "Q3", "Q5", "QX")])
+        self.app = make_app(self.store, on_mentor_change=self.changed.append, question_pool=self.pool)
+        self.stu = cookie_for("s1", "student", "a@x")
+        self.add_wrong("s1", "Q2", 2)
+
+    def add_wrong(self, uid, qid, n):
+        for i in range(n):
+            self.store.rows.append({"student_id": uid, "day": TODAY, "unit_id": "U1", "qid": qid,
+                                    "phase": "retry" if i else "ladder", "level": "low", "correct": False,
+                                    "answered_at": TODAY + f"T12:{len(self.store.rows) % 60:02d}:00"})
+
+    def get(self, path, query="", cookies=None):
+        return run(call(self.app, path, cookies=cookies or self.stu, query=query))
+
+    def post_mentor(self, mentor, qid="Q2", cookies=None, origin=None):
+        return run(call(self.app, "/me/stuck/mentor", "POST", cookies or self.stu, {"qid": qid, "mentor": mentor}, origin=origin))
+
+    # ---- 1. 누적 횟수 색
+    def test_wrong_count_color_tiers(self):
+        self.assertEqual([dashboards.wrong_class(n) for n in (2, 3, 4, 5, 9)], ["wn-2", "wn-3", "wn-3", "wn-5", "wn-5"])
+        self.add_wrong("s1", "Q3", 3)
+        self.add_wrong("s1", "Q5", 5)
+        t = self.get("/me/stuck")["text"]
+        self.assertIn('class="wn wn-2">2번 틀림', t)
+        self.assertIn('class="wn wn-3">3번 틀림', t)
+        self.assertIn('class="wn wn-5">5번 틀림', t)
+        for c in (".wn-2{", ".wn-3{", ".wn-5{"):
+            self.assertIn(c, t)
+        self.assertNotIn("방금 +1", t)
+
+    # ---- 2. 방금 또 틀린 문항 강조
+    def test_failed_retry_highlights_that_item(self):
+        self.add_wrong("s1", "Q3", 3)
+        r = run(call(self.app, "/me/stuck/retry", "POST", self.stu, {"qid": "Q2", "response": "0"}))
+        self.assertEqual(r["loc"], "/me/stuck?msg=stuck_wrong&hl=Q2")
+        t = self.get("/me/stuck", "msg=stuck_wrong&hl=Q2")["text"]
+        self.assertEqual(t.count("⬆ 방금 +1"), 1)
+        self.assertEqual(t.count('<li class="just">'), 1)
+        just = t.split('<li class="just">', 1)[1].split("</li>", 1)[0]
+        self.assertIn("3번 틀림", just)                       # 2 -> 3
+        self.assertIn("qid=Q2", just)
+
+    def test_highlight_ignores_foreign_or_unknown_qid(self):
+        self.add_wrong("s2", "QX", 2)                         # 다른 학생의 반복 오답
+        for hl in ("QX", "NOPE", "<b>x</b>"):
+            t = self.get("/me/stuck", "msg=stuck_wrong&hl=" + urllib.parse.quote(hl))["text"]
+            self.assertNotIn("방금 +1", t, hl)
+            self.assertNotIn('<li class="just">', t, hl)
+            self.assertNotIn("<b>x</b>", t)
+
+    # ---- 3. 다시 풀기 화면의 멘토
+    def test_retry_page_shows_same_class_optin_mentor_with_button(self):
+        t = self.get("/me/stuck/question", "qid=Q2")["text"]
+        self.assertIn("이 단원 멘토", t)
+        self.assertIn("이멘토", t)
+        self.assertIn("검은띠 2단", t)                         # 가르친 3회 -> 2단
+        self.assertNotIn("박다른반", t)                         # 다른 반 제외
+        self.assertIn('action="/me/stuck/mentor"', t)
+        self.assertIn('value="s2"', t)
+        self.assertNotIn('value="s1"', t)                      # 자기 자신 제외
+        self.assertIn("이 친구에게 배웠어요", t)
+        self.assertNotIn("해설", t)
+
+    def test_mentor_self_is_not_offered(self):
+        self.add_wrong("s2", "Q2", 2)
+        t = self.get("/me/stuck/question", "qid=Q2", cookie_for("s2", "student", "b@x"))["text"]
+        self.assertNotIn('value="s2"', t)
+        self.assertIn("선생님이나 친구에게", t)
+
+    def test_no_optin_or_class_off_shows_general_hint(self):
+        self.store.optins = {"s3"}
+        t = self.get("/me/stuck/question", "qid=Q2")["text"]
+        self.assertNotIn("이멘토", t)
+        self.assertIn("선생님이나 친구에게", t)
+        self.assertNotIn('action="/me/stuck/mentor"', t)
+        self.store.optins, self.store.class_on = {"s2", "s3"}, False
+        t = self.get("/me/stuck/question", "qid=Q2")["text"]
+        self.assertNotIn("이멘토", t)
+        self.assertIn("선생님이나 친구에게", t)
+
+    def test_without_mentoring_tables_nothing_shown(self):
+        self.store.ready = False
+        r = self.get("/me/stuck/question", "qid=Q2")
+        self.assertEqual(r["status"], 200)
+        self.assertNotIn("멘토", r["text"])
+        self.assertNotIn("선생님이나 친구에게", r["text"])
+
+    def test_mentor_lookup_failure_is_quiet(self):
+        def boom(*a, **k):
+            raise dashboards.StoreError("x")
+        self.store.students_of = boom
+        r = self.get("/me/stuck/question", "qid=Q2")
+        self.assertEqual(r["status"], 200)
+        self.assertIn("문제 Q2", r["text"])
+        self.assertNotIn("이멘토", r["text"])
+
+    # ---- 4. '이 친구에게 배웠어요' 기록
+    def test_pick_offered_mentor_records(self):
+        r = self.post_mentor("s2")
+        self.assertEqual((r["status"], r["loc"]), (303, "/me/stuck/question?qid=Q2&msg=mentor_logged"))
+        self.assertEqual(self.store.logged, [("s2", "s1", "U1", "Q2")])
+        self.assertEqual(self.changed, ["c1"])
+        t = self.get("/me/stuck/question", "qid=Q2&msg=mentor_logged")["text"]
+        self.assertIn("고마워요", t)
+        self.assertNotIn('action="/me/stuck/mentor"', t)      # 같은 화면에서 중복 기록 방지
+
+    def test_cannot_pick_other_class_unoffered_self_or_unknown(self):
+        self.store.optins = {"s3"}
+        for mid in ("s3", "s2", "s1", "zz", ""):              # 다른 반 / 신청 끔 / 자기 자신 / 없는 학생 / 빈 값
+            r = self.post_mentor(mid)
+            self.assertEqual(r["loc"], "/me/stuck/question?qid=Q2&msg=mentor_pick", mid)
+        self.assertEqual(self.store.logged, [])
+
+    def test_mentor_post_security_and_failures(self):
+        self.assertEqual(self.post_mentor("s2", origin="https://evil.example")["status"], 403)
+        self.assertEqual(self.post_mentor("s2", cookies=cookie_for("t1", "teacher", "t@x"))["status"], 403)
+        self.assertEqual(self.post_mentor("s2", qid="Q3")["loc"], "/me/stuck?msg=stuck_bad")   # 내 반복 오답이 아님
+        self.assertEqual(run(call(self.app, "/me/stuck/mentor", "POST", None, {"qid": "Q2", "mentor": "s2"}))["loc"], "/login")
+        self.store.mentor_log_ok = False
+        self.assertEqual(self.post_mentor("s2")["loc"], "/me/stuck/question?qid=Q2&msg=mentor_log_bad")
+        self.assertEqual(self.store.logged, [])
+        self.assertEqual(self.changed, [])
 
 
 if __name__ == "__main__":

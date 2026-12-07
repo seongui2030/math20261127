@@ -42,7 +42,10 @@ MSG = {"note_ok": "상담 메모를 저장했어요.", "note_bad": "상담 메�
        "stuck_wrong": "아직 해결되지 않았어요. 다시 생각해 보고 도전해 보세요.",
        "stuck_solved": "맞혔어요! 반복 오답 목록에서 해결된 문항을 정리했어요. 🥳",
        "stuck_bad": "문항을 다시 확인할 수 없어요. 반복 오답 목록에서 선택해 주세요.",
-       "stuck_save_bad": "답을 기록하지 못했어요. 해결 상태를 변경하지 않았습니다. 잠시 뒤 다시 시도해 주세요."}
+       "stuck_save_bad": "답을 기록하지 못했어요. 해결 상태를 변경하지 않았습니다. 잠시 뒤 다시 시도해 주세요.",
+       "mentor_logged": "🙏 고마워요! 배운 친구를 기록했어요. 가르친 친구의 멘토 단이 올라가요.",
+       "mentor_pick": "배운 친구를 아래 멘토 중에서 골라 주세요.",
+       "mentor_log_bad": "기록하지 못했어요. 잠시 뒤 다시 눌러 주세요."}
 
 CSS = """
 *{box-sizing:border-box} body{margin:0;background:#f3f4f6;color:#1f2937;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
@@ -72,6 +75,11 @@ textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:
 .belt-yellow{background:#fde68a}.belt-blue{background:#bfdbfe}.belt-black{background:#111827;color:#fff}.belt-black small{color:#e5e7eb}
 .belt{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.85rem;font-weight:700;white-space:nowrap}
 .b-yellow{background:#fde68a}.b-blue{background:#bfdbfe}.b-black{background:#111827;color:#fff}.b-none{background:#e5e7eb;color:#6b7280}
+.wn{display:inline-block;border-radius:999px;padding:1px 9px;font-weight:700;font-size:.9rem}
+.wn-2{background:#ffedd5;color:#c2410c}.wn-3{background:#fee2e2;color:#b91c1c}.wn-5{background:#f3e8ff;color:#6b21a8}
+.hot{color:#b91c1c;font-weight:700;font-size:.85rem;margin-left:6px}
+li.just{background:#fef2f2;border-left:4px solid #dc2626;border-radius:8px;padding:6px 10px;margin:6px 0}
+.mentor-box{background:#f0fdf4;border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px}
 """
 
 
@@ -141,6 +149,11 @@ def layout(title: str, user: dict, body: str, status: int = 200, math: bool = Fa
             ' · 수학 AI 튜터</title><style>' + CSS + '</style>' + (KATEX_HEAD if math else "") + '</head><body><nav>' + "".join(nav) +
             '<span class="who">' + who + '</span></nav><main>' + body + '</main></body></html>')
     return HTMLResponse(page, status_code=status)
+
+
+def wrong_class(n: int) -> str:
+    """반복 오답 누적 횟수 색: 2번 주황, 3~4번 빨강, 5번 이상 진한 보라."""
+    return "wn-5" if n >= 5 else "wn-3" if n >= 3 else "wn-2"
 
 
 def calendar_html(weeks: list[list[dict]]) -> str:
@@ -293,6 +306,8 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         for r in rows:
             latest[r["qid"]] = r
         names = unit_names()
+        hl = request.query_params.get("hl", "")
+        hl = hl if (user["uid"], hl) in stuck else ""          # 내 미해결 문항일 때만 '방금 +1' 강조
         items = []
         for (_uid, qid), wrong_n in sorted(stuck.items(), key=lambda x: (latest.get(x[0][1], {}).get("unit_id", ""), x[0][1])):
             row = latest.get(qid, {})
@@ -304,7 +319,10 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 action = ('<a class="retry-link" href="/me/stuck/question?qid=' + urllib.parse.quote(qid, safe="") + '">문제 보고 다시 풀기</a>')
             else:
                 action = '<span class="muted">현재 다시 풀 수 있는 공개 문항이 아니에요. 선생님께 알려 주세요.</span>'
-            items.append('<li><b>' + esc(unit_name) + '</b> · ' + esc(level) + ' · ' + str(wrong_n) + '번 틀림<br>' + action + '</li>')
+            just = qid == hl
+            items.append(('<li class="just">' if just else '<li>') + '<b>' + esc(unit_name) + '</b> · ' + esc(level) +
+                         ' · <span class="wn ' + wrong_class(wrong_n) + '">' + str(wrong_n) + '번 틀림</span>' +
+                         ('<span class="hot">⬆ 방금 +1</span>' if just else '') + '<br>' + action + '</li>')
         content = ("<ul>" + "".join(items) + "</ul>" if items else
                    '<p class="ok">미해결 반복 오답을 모두 해결했어요! 🥳</p>')
         body = ('<h1>🔁 반복 오답</h1><div class="card"><p>내가 아직 맞히지 못한 문항이에요. 문제를 다시 풀어 맞히면 이 목록에서 사라지고 단원 띠에도 반영됩니다.</p>' +
@@ -349,7 +367,9 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             answer_controls = '<label>답 <input name="response" autocomplete="off" required></label>'
         body = ('<h1>🔁 반복 오답 다시 풀기</h1><div class="card"><p class="muted">' +
                 esc(unit_names().get(q.get("unit_id", ""), q.get("unit_id", ""))) + " · 난이도 " +
-                esc(B.LEVEL_KO.get(q.get("difficulty"), "미상")) + '</p><div class="question-body">' + stem + "</div>" +
+                esc(B.LEVEL_KO.get(q.get("difficulty"), "미상")) + '</p>' +
+                mentor_box(user, q, qid, request.query_params.get("msg") == "mentor_logged") +
+                '<div class="question-body">' + stem + "</div>" +
                 question_figure(q) + '<form method="post" action="/me/stuck/retry"><input type="hidden" name="qid" value="' +
                 esc(qid) + '"><div class="card">' + answer_controls + '</div><button>답 제출</button></form>' +
                 '<p><a href="/me/stuck">← 반복 오답 목록</a></p></div>')
@@ -385,7 +405,77 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                                  "retry", q["difficulty"], correct, False)
         if not saved:
             return RedirectResponse("/me/stuck?msg=stuck_save_bad", status_code=303)
-        return RedirectResponse("/me/stuck?msg=" + ("stuck_solved" if correct else "stuck_wrong"), status_code=303)
+        if correct:
+            return RedirectResponse("/me/stuck?msg=stuck_solved", status_code=303)
+        return RedirectResponse("/me/stuck?msg=stuck_wrong&hl=" + urllib.parse.quote(qid, safe=""), status_code=303)
+
+    def stuck_mentors(user: dict, unit_id: str):
+        """다시 풀기 화면의 멘토: (학급 id, [멘토]) — 풀이 화면(app.main.mentor_offer)과 같은 규칙.
+        같은 반·그 단원 검은띠·멘토 신청·본인 제외·학급 연결 켜짐. 멘토 표(007)가 없거나 조회 실패면 None."""
+        try:
+            if not store.mentoring_ready():
+                return None
+            classes = store.classes_for({"role": "student", "uid": user["uid"], "email": user.get("email") or ""})
+            if not classes:
+                return None
+            cid = classes[0]["id"]
+            if not store.class_mentoring_on(cid):
+                return cid, []
+            students = store.students_of([cid])
+            ids = [s["id"] for s in students]
+            rows = store.answers_of_many(ids, today_kst() - timedelta(days=HISTORY_DAYS))
+            view = B.class_view(students, rows, store.mentor_optins(ids), store.taught_counts(ids))
+            return cid, B.mentors_for(view, unit_id, user["uid"])
+        except StoreError:
+            return None
+
+    def mentor_box(user: dict, q: dict, qid: str, logged: bool) -> str:
+        found = stuck_mentors(user, q.get("unit_id", ""))
+        if found is None:
+            return ""
+        mentors = found[1]
+        if not mentors:
+            return ('<div class="mentor-box">🤔 이 문제는 여러 번 틀렸어요. 쉬는 시간에 선생님이나 친구에게 물어보고 같이 풀어 봐요!</div>')
+        names = ", ".join("<b>" + esc(m["name"]) + "</b> (" + esc(m["label"]) + ")" for m in mentors)
+        box = '<div class="mentor-box">🥋 이 단원 멘토: ' + names + '<br>쉬는 시간에 물어보고 같이 풀어 봐요!'
+        if logged:
+            return box + "</div>"
+        picks = "".join('<label class="q-choice"><input type="radio" name="mentor" value="' + esc(m["id"]) + '" required> ' +
+                        esc(m["name"]) + "</label>" for m in mentors)
+        return (box + '<form method="post" action="/me/stuck/mentor"><input type="hidden" name="qid" value="' + esc(qid) + '">' +
+                picks + '<button class="sub">🙏 이 친구에게 배웠어요</button></form></div>')
+
+    async def stuck_mentor(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        denied = student_or_forbidden(user)
+        if denied:
+            return denied
+        if not same_site(request):
+            return forbidden(user)
+        f = await form_of(request)
+        qid, mid = f.get("qid", ""), f.get("mentor", "")
+
+        def work():
+            _rows, stuck = stuck_rows(user)
+            q = question_pool.by_id.get(qid) if question_pool is not None else None
+            if (user["uid"], qid) not in stuck or not q:
+                return "stuck_bad", None
+            found = stuck_mentors(user, q["unit_id"])
+            if not found or not mid or mid not in {m["id"] for m in found[1]}:
+                return "mentor_pick", None
+            ok = store.log_mentoring(mid, user["uid"], q["unit_id"], qid)
+            return ("mentor_logged" if ok else "mentor_log_bad"), (found[0] if ok else None)
+        try:
+            res, cid = await run_in_threadpool(work)
+        except StoreError:
+            res, cid = "mentor_log_bad", None
+        if res == "stuck_bad":
+            return RedirectResponse("/me/stuck?msg=stuck_bad", status_code=303)
+        if cid and on_mentor_change:
+            on_mentor_change(cid)
+        return RedirectResponse("/me/stuck/question?qid=" + urllib.parse.quote(qid, safe="") + "&msg=" + res, status_code=303)
 
     # ------------------------------------------------------------------ 학생
     def me(request: Request):
@@ -795,6 +885,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
 
     return [("/me", me, ["GET"]), ("/me/stuck", stuck_list, ["GET"]),
             ("/me/stuck/question", stuck_question, ["GET"]), ("/me/stuck/retry", stuck_retry, ["POST"]),
+            ("/me/stuck/mentor", stuck_mentor, ["POST"]),
             ("/me/mentor", me_mentor, ["POST"]), ("/teacher", teacher, ["GET"]),
             ("/teacher/student", teacher_student, ["GET"]), ("/teacher/note", teacher_note, ["POST"]),
             ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"])]
