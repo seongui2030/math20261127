@@ -190,19 +190,27 @@ class SessionTests(unittest.TestCase):
                 ids.append(q["id"])
             record_answer(s, self.pool, "1")
 
-    def test_thin_level_is_skipped_and_flagged(self):
-        pool = make_pool(n_low=12, n_mid=12, n_high=3)
+    def test_empty_level_is_skipped_and_flagged(self):
+        pool = make_pool(n_low=12, n_mid=12, n_high=0)
         s = start_session(pool, "U01", "mid")
         self.assertIn("thin:high", s.flags)
         q, _ = next_question(s, pool, rng=self.rng)
-        record_answer(s, pool, "1")                      # 맞혀도 high 로 올라가지 않는다
+        record_answer(s, pool, "1")                      # 맞혀도 문항 없는 high 로 올라가지 않는다
         self.assertEqual(s.level, "mid")
 
-    def test_start_on_thin_level_moves_to_nearest(self):
-        pool = make_pool(n_low=12, n_mid=12, n_high=3)
+    def test_start_on_empty_level_moves_to_nearest(self):
+        pool = make_pool(n_low=12, n_mid=12, n_high=0)
         s = start_session(pool, "U01", "high")
         self.assertEqual(s.level, "mid")
         self.assertIn("start_moved:high->mid", s.flags)
+
+    def test_small_nonempty_level_can_start_and_match_selected_level(self):
+        # M35 확률처럼 하 44·중 8·상 3인 경우: 상을 선택하면 첫 문제가 상으로 출제됨
+        pool = make_pool(n_low=44, n_mid=8, n_high=3)
+        s = start_session(pool, "U01", "high")
+        self.assertEqual(s.level, "high")
+        q, _ = next_question(s, pool, rng=self.rng)
+        self.assertEqual(q["difficulty"], "high")
 
     def test_unit_without_data_finishes_immediately(self):
         s = start_session(self.pool, "U99", "low")
@@ -237,7 +245,7 @@ class ThinUnitTests(unittest.TestCase):
     """난이도별로 10개가 안 돼도 단원 전체가 10개 이상이면 풀 수 있다 (얇은 단원)."""
 
     def test_usable_levels(self):
-        self.assertEqual(make_pool(12, 3, 0).usable_levels("U01"), ["low"])            # 보통 단원은 그대로
+        self.assertEqual(make_pool(12, 3, 0).usable_levels("U01"), ["low", "mid"])
         self.assertEqual(make_pool(3, 7, 3).usable_levels("U01"), ["low", "mid", "high"])
         self.assertEqual(make_pool(0, 8, 2).usable_levels("U01"), ["mid", "high"])
         self.assertEqual(make_pool(2, 2, 2).usable_levels("U01"), [])                 # 합계 6개면 카드 없음

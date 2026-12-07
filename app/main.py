@@ -31,7 +31,8 @@ from datetime import timedelta  # noqa: E402
 from app import auth  # noqa: E402
 from app import belts as B  # noqa: E402
 from app.data_source import load_areas, load_questions, load_units, visible_for  # noqa: E402
-from app.engine import LEVEL_KO, LEVELS, Pool, to_latex  # noqa: E402
+from app.engine import LEVEL_KO, LEVELS, Pool, Rules, to_latex  # noqa: E402
+from app.intent import level_from_text, rank_questions, rank_units  # noqa: E402
 from app.images import load_stack  # noqa: E402
 from app.tutor import (Tutor, format_question_md, format_result_md,  # noqa: E402
                        format_summary_md)
@@ -98,7 +99,7 @@ def is_teacher(c) -> bool:
 
 
 def T(c) -> Tutor:
-    return TUTORS["teacher" if is_teacher(c) else "student"]
+    return (c or {}).get("_intent_tutor") or TUTORS["teacher" if is_teacher(c) else "student"]
 
 
 # ------------------------------------------------------------------ 화면 구성
@@ -123,6 +124,11 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 
     # 1. 영역 카드
     with gr.Column(visible=False) as area_col:
+        gr.Markdown("### 자연어로 시작하기\n예: `확률 문제를 풀고 싶어`, `중학교 확률 하 단계부터`, `보름달과 관련된 문제`")
+        with gr.Row():
+            intent_query = gr.Textbox(label="무엇을 공부하고 싶나요?", placeholder="풀고 싶은 단원이나 상황을 적어 주세요", scale=5)
+            intent_btn = gr.Button("찾아서 시작", variant="primary", scale=1)
+        intent_md = gr.Markdown("")
         with gr.Row(elem_classes="cards"):
             area_btns = {}
             for a in AREAS:
@@ -184,8 +190,8 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 
 STEPS = {"welcome": welcome_col, "area": area_col, "unit": unit_col, "level": level_col,
          "quiz": quiz_col, "summary": summary_col}
-ALL = [ctx, who_md, say, msg, *STEPS.values(), *unit_groups.values(), *area_btns.values(), *unit_btns.values(),
-       q_md, q_img, radio, checks, text, pad_col, preview_md, submit_btn, result_md, sol_img, next_btn, summary_md,
+ALL = [ctx, who_md, say, msg, *STEPS.values(), intent_query, intent_md, *unit_groups.values(), *area_btns.values(), *unit_btns.values(),
+       *level_btns.values(), q_md, q_img, radio, checks, text, pad_col, preview_md, submit_btn, result_md, sol_img, next_btn, summary_md,
        mentor_col, mentor_md, mentor_pick, mentor_btn]
 
 
@@ -197,7 +203,8 @@ def view(step: str, area: str | None = None, **kw) -> dict:
     names = {"ctx": ctx, "who": who_md, "say": say, "msg": msg, "q_md": q_md, "radio": radio, "checks": checks,
              "text": text, "pad": pad_col, "preview": preview_md, "q_img": q_img, "sol_img": sol_img,
              "submit": submit_btn, "result": result_md, "next": next_btn, "summary": summary_md,
-             "mentor": mentor_col, "mentor_md": mentor_md, "mentor_pick": mentor_pick, "mentor_btn": mentor_btn}
+             "mentor": mentor_col, "mentor_md": mentor_md, "mentor_pick": mentor_pick, "mentor_btn": mentor_btn,
+             **{f"lv_{lv}": b for lv, b in level_btns.items()}}
     for k, v in kw.items():
         out[names[k]] = v
     return out
@@ -268,16 +275,21 @@ def go_welcome():
 
 def pick_area(aid, c):
     c = dict(c or {}, area=aid)
+    c.pop("_intent_tutor", None)
     nm = c.get("name", "친구")
     return view("unit", area=aid, ctx=c, say=f"## 좋아, {nm}!\n이제 풀어 보고 싶은 **단원 카드**를 눌러 봐. 🃏")
 
 
 def pick_unit(uid, c):
     c = dict(c or {}, unit=uid)
-    n = T(c).pool.counts(uid)                         # 이 사용자에게 실제로 나오는 문항 수
+    c.pop("_intent_tutor", None)
+    t = T(c)
+    n = t.pool.counts(uid)                           # 이 사용자에게 실제로 나오는 문항 수
+    usable = set(t.pool.usable_levels(uid, t.rules))
     counts = f"하: {n['low']}, 중: {n['mid']}, 상: {n['high']}"
+    vis = {f"lv_{lv}": _vis(lv in usable) for lv in LEVELS}
     return view("level", ctx=c, say=f"## {unit_name(uid)} 🙌 &nbsp; <small>{counts}</small>\n"
-                                    "좋은 선택이야! 어느 난이도부터 시작해 볼까?")
+                                    "좋은 선택이야! 어느 난이도부터 시작해 볼까?", **vis)
 
 
 def back_area(c):
@@ -305,7 +317,12 @@ def render_question(c):
     pic, pic_label = load_stack(v.get("figure_paths")), "그림"
     if pic is None and v.get("show_item_image") and v.get("item_image_path"):
         pic, pic_label = load_stack([v["item_image_path"]]), "원본 문항"
-    return view("quiz", ctx=c, say="",
+    moved = next((f.split(":", 1)[1] for f in st["session"].flags if f.startswith("start_moved:")), None)
+    note = ""
+    if moved and not st["session"].log:
+        src, dst = moved.split("->", 1)
+        note = f"ℹ️ '{LEVEL_KO[src]}' 난이도 문항이 없어 가까운 '{LEVEL_KO[dst]}' 난이도로 시작해요."
+    return view("quiz", ctx=c, say="", msg=note,
                 q_img=gr.update(value=pic, visible=pic is not None, label=pic_label),
                 sol_img=gr.update(value=None, visible=False),
                 q_md=f"### {info['header']}" + qid_tag + "\n\n" + format_question_md(info),
@@ -321,6 +338,50 @@ def pick_level(lv, c):
         return go_welcome()
     c["st"] = T(c).start(c["unit"], LEVEL_KO[lv])
     return render_question(c)
+
+
+def natural_start(query, c):
+    """단원명이면 기존 난이도 선택으로, 상황형 질의면 가장 가까운 공개 문항으로 이동."""
+    query = (query or "").strip()
+    c = dict(c or {})
+    if not query:
+        return {intent_md: "공부하고 싶은 단원이나 상황을 입력해 주세요."}
+
+    t = T(c)
+    level = level_from_text(query)
+    units = [u for u in _UNITS if t.pool.usable_levels(u["id"], t.rules)]
+    unit_matches = rank_units(query, units)
+    if unit_matches and unit_matches[0][0] >= 10:
+        best_score, unit = unit_matches[0]
+        if len(unit_matches) > 1 and unit_matches[1][0] >= best_score * 0.88:
+            picks = " · ".join(f"{m['name']} ({'중학교 복습' if m['level']=='middle' else '고등'})" for _, m in unit_matches[:3])
+            return {intent_md: f"비슷한 단원이 여럿 있어요: **{picks}**. `중학교 확률` 또는 `고등 확률`처럼 범위를 적어 주세요."}
+        c["area"] = (unit.get("areas") or [None])[0]
+        c["unit"] = unit["id"]
+        c.pop("_intent_tutor", None)
+        out = pick_unit(unit["id"], c)
+        out[intent_md] = f"추천 단원: **{unit['name']}**. 난이도를 골라 주세요." if level is None else f"추천: **{unit['name']} · {LEVEL_KO[level]}**"
+        if level is not None:
+            out.update(pick_level(level, c))
+        return out
+
+    matches = rank_questions(query, list(t.pool.by_id.values()), limit=5)
+    if not matches or matches[0][0] < 2:
+        return {intent_md: "가까운 문항을 찾지 못했어요. 단원 이름을 입력하거나 영역 카드를 골라 주세요."}
+    score, q = matches[0]
+    unit = next((u for u in _UNITS if u["id"] == q.get("unit_id")), None)
+    if not unit:
+        return {intent_md: "문항의 단원 정보를 확인하지 못했어요. 영역 카드를 골라 주세요."}
+    qlevel = q.get("difficulty") if q.get("difficulty") in LEVELS else "low"
+    requested = level or qlevel
+    direct_rules = Rules(min_problems=1, max_problems=1, min_pool=1)
+    c["_intent_tutor"] = Tutor(Pool([q]), [unit], rules=direct_rules)
+    c["unit"] = unit["id"]
+    c["area"] = (unit.get("areas") or [None])[0]
+    c["st"] = c["_intent_tutor"].start(unit["id"], LEVEL_KO[requested])
+    out = render_question(c)
+    out[intent_md] = f"내용이 가까운 **{unit['name']} · {LEVEL_KO[qlevel]}** 문제를 열었어요. 문항 본문과 보기의 단어가 겹치는 정도로 추천했습니다."
+    return out
 
 
 def on_submit(radio_v, checks_v, text_v, c):
