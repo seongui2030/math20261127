@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수학 AI 튜터 · 우리 반 멘토 안내 (A4 인쇄용)</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 50mm 12mm 50mm 12mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      margin: 0;
+      background: #e5e7eb;
+      color: #1f2937;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, -apple-system, sans-serif;
+      line-height: 1.38;
+    }
+    .toolbar {
+      max-width: 210mm;
+      margin: 12px auto 0;
+      padding: 10px 14px;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+    }
+    .toolbar button {
+      background: #4338ca;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sheet {
+      width: 210mm;
+      height: 297mm;
+      margin: 12px auto 24px;
+      padding: 50mm 12mm;
+      background: #fff;
+      box-shadow: 0 4px 20px rgba(0,0,0,.12);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 7px;
+      overflow: hidden;
+    }
+    .header {
+      background: linear-gradient(135deg, #312e81, #4338ca 60%, #0284c7);
+      color: #fff;
+      border-radius: 12px;
+      padding: 10px 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .header h1 {
+      margin: 0 0 2px;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+    }
+    .header p {
+      margin: 0;
+      font-size: 11.5px;
+      opacity: 0.95;
+    }
+    .badge-top {
+      background: rgba(255,255,255,.18);
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .card {
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: #fff;
+    }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      color: #312e81;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .sub-note {
+      margin: 4px 0 0;
+      font-size: 10.5px;
+      color: #4b5563;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    th, td {
+      padding: 4px 5px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      color: #6b7280;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: #f9fafb;
+    }
+    tr:last-child td {
+      border-bottom: 0;
+    }
+    .belt {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 1.5px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .b-yellow { background: #fde68a; color: #78350f; }
+    .b-blue { background: #bfdbfe; color: #1e3a8a; }
+    .b-black { background: #111827; color: #fff; }
+    .tip {
+      margin-top: 5px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: #eef2ff;
+      border-left: 3px solid #4338ca;
+      font-size: 10.5px;
+      color: #1e1b4b;
+    }
+    .steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11px;
+    }
+    .steps li {
+      display: flex;
+      gap: 7px;
+      align-items: flex-start;
+      background: #f9fafb;
+      padding: 5px 7px;
+      border-radius: 7px;
+    }
+    .num {
+      flex: 0 0 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #4338ca;
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .dan-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-top: 5px;
+    }
+    .dan-box {
+      border: 1px solid #d1d5db;
+      border-radius: 7px;
+      padding: 4px 3px;
+      text-align: center;
+      background: #f9fafb;
+    }
+    .dan-box b {
+      display: block;
+      font-size: 11.5px;
+      color: #111827;
+    }
+    .dan-box span {
+      font-size: 10px;
+      color: #4b5563;
+    }
+    .footer-qr {
+      border: 1.5px solid #16a34a;
+      background: #f0fdf4;
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .footer-qr .info {
+      flex: 1;
+    }
+    .footer-qr h2 {
+      margin: 0 0 3px;
+      font-size: 13.5px;
+      color: #166534;
+    }
+    .footer-qr p {
+      margin: 2px 0;
+      font-size: 11px;
+      color: #14532d;
+    }
+    .rules-box {
+      margin-top: 4px;
+      padding: 4px 8px;
+      background: #fff;
+      border: 1px solid #bbf7d0;
+      border-radius: 6px;
+      font-size: 10.5px;
+      color: #1f2937;
+    }
+    .qr-wrap {
+      flex: 0 0 auto;
+      background: #fff;
+      padding: 5px;
+      border-radius: 8px;
+      border: 1px solid #bbf7d0;
+      text-align: center;
+    }
+    .qr-wrap img {
+      display: block;
+      width: 92px;
+      height: 92px;
+      object-fit: contain;
+    }
+    .qr-wrap small {
+      display: block;
+      margin-top: 2px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #166534;
+    }
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .sheet {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 194mm;
+        box-shadow: none;
+        border-radius: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <span>위·아래 여백 <b>5cm(50mm)</b> 기준 A4 1장 인쇄용입니다. 인쇄 시 <b>여백: 기본값</b>, <b>배경 그래픽: 켜짐</b>을 선택하세요.</span>
+    <button onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+  </div>
+
+  <main class="sheet">
+    <header class="header">
+      <div>
+        <h1>🥋 수학 AI 튜터 · 우리 반 멘토 안내</h1>
+        <p>점심시간 15분! 태권도 띠를 모으고, 검은띠를 따면 우리 반 <b>수학 멘토</b>가 될 수 있어요.</p>
+      </div>
+      <div class="badge-top">가르치며 배우기</div>
+    </header>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>📅 1. 오늘의 띠 (매일 달력에 기록)</h2>
+        <table>
+          <tr><th>오늘의 띠</th><th>달성 조건 (새 문제 풀이 기준)</th></tr>
+          <tr><td><span class="belt b-yellow">🟨 노란띠</span></td><td>하루 목표 <b>3문제</b> 달성</td></tr>
+          <tr><td><span class="belt b-blue">🟦 파란띠</span></td><td>목표 달성 + <b>‘중’</b> 문제 <b>2개 이상</b> 정답</td></tr>
+          <tr><td><span class="belt b-black">⬛ 검은띠</span></td><td>목표 달성 + <b>‘상’</b> 문제 <b>2개 이상</b> 정답</td></tr>
+        </table>
+        <p class="sub-note">※ 3문제 미만으로 풀면 연한 노란색으로 표시되며, 매일 꾸준히 풀면 달력이 채워져요.</p>
+      </div>
+
+      <div class="card">
+        <h2>🏅 2. 단원 띠 (단원마다 쌓이는 실력)</h2>
+        <table>
+          <tr><th>단원 띠</th><th>달성 조건 (최근 1년 누적)</th></tr>
+          <tr><td><span class="belt b-yellow">🟨 노란띠</span></td><td><b>‘하’</b> 5개 이상 + 정답률 <b>70% 이상</b></td></tr>
+          <tr><td><span class="belt b-blue">🟦 파란띠</span></td><td><b>‘중’</b> 5개 이상 + 정답률 <b>70% 이상</b></td></tr>
+          <tr><td><span class="belt b-black">⬛ 검은띠</span></td><td><b>‘상’</b> 5개 이상 + 정답률 <b>70% 이상</b> + <b>반복 오답 0개</b></td></tr>
+        </table>
+        <div class="tip">
+          💡 <b>다시 풀기</b>는 문제 수에 들어가지 않아요. 하지만 <b>반복 오답</b>을 다시 풀어 맞히면 보류되었던 검은띠가 바로 열려요!
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>🙋 3. 우리 반 멘토가 되는 방법</h2>
+        <ul class="steps">
+          <li>
+            <span class="num">1</span>
+            <div><b>원하는 단원에서 ⬛ 검은띠 따기</b><br><span class="sub-note">단원 1개만 검은띠를 달성해도 멘토 자격이 생겨요.</span></div>
+          </li>
+          <li>
+            <span class="num">2</span>
+            <div><b>‘📅 내 기록’ → ‘🥋 멘토로 나설게요’ 누르기</b><br><span class="sub-note">신청한 학생만 친구 화면에 보여요. 언제든 끌 수 있어요.</span></div>
+          </li>
+          <li>
+            <span class="num">3</span>
+            <div><b>막힌 친구와 풀이 과정 같이 보기</b><br><span class="sub-note">같은 반 친구가 그 단원에서 반복 오답이 되면 내 이름이 떠요.</span></div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>🏆 4. 멘토 활동과 승단(段)</h2>
+        <p style="margin:0 0 4px; font-size:11px;">
+          친구를 도와준 뒤 친구가 화면에서 <b>🙏 이 친구에게 배웠어요</b>를 누르면<br>
+          내 <b>가르친 횟수</b>가 올라가고, 횟수에 따라 검은띠 단이 올라가요!
+        </p>
+        <div class="dan-row">
+          <div class="dan-box"><b>1단</b><span>검은띠 달성<br>(0~2회)</span></div>
+          <div class="dan-box"><b>2단</b><span>가르친 횟수<br><b>3회 이상</b></span></div>
+          <div class="dan-box"><b>3단</b><span>가르친 횟수<br><b>10회 이상</b></span></div>
+          <div class="dan-box"><b>4단</b><span>가르친 횟수<br><b>20회 이상</b></span></div>
+        </div>
+        <div class="tip">
+          🤝 <b>우리 반 약속:</b> 정답만 알려 주지 말고 <b>첫 단계부터 왜 그런지</b> 같이 생각해 보기!
+        </div>
+      </div>
+    </section>
+
+    <section class="footer-qr">
+      <div class="info">
+        <h2>📱 지금 QR 코드 찍고 시작하기!</h2>
+        <p>① 휴대폰·태블릿 카메라로 오른쪽 <b>QR 코드</b>를 스캔하세요.</p>
+        <p>② <b>학교 구글 계정</b>으로 로그인하면 바로 풀 수 있어요. <i>(홈 화면에 추가해 두면 편해요!)</i></p>
+        <div class="rules-box">
+          📌 <b>안심 운영:</b> 전체 순위표는 없어요. 멘토 공개는 내가 신청한 단원만, 담임 선생님이 학급 연결을 켠 동안만 보입니다.
+        </div>
+      </div>
+      <div class="qr-wrap">
+        <img src="수학_AI_Tutor.png" alt="수학 AI 튜터 QR 코드">
+        <small>수학 AI 튜터 실행</small>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
