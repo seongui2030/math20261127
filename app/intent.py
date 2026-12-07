@@ -53,7 +53,7 @@ def rank_units(text: str, units: list[dict], limit: int = 3) -> list[tuple[float
             score += 10.0 * sum(1 for t in qterms if t in name)
         if unit.get("level") == "middle" and any(x in q for x in ("중학교", "중학", "중등", "복습")):
             score += 40.0
-        if unit.get("level") == "high" and any(x in q for x in ("고등", "고1", "고2", "고3", "수학1", "수학2")):
+        if unit.get("level") == "high" and any(x in q for x in ("고등", "고1", "고2", "고3", "수학1", "수학2", "대수", "미적분")):
             score += 40.0
         if score:
             found.append((score, unit))

@@ -11,8 +11,8 @@
 
 areas:
   - {id: common, name: "공통수학", sort_order: 1}
-  - {id: math1, name: "수학Ⅰ", sort_order: 2}
-  - {id: math2, name: "수학Ⅱ", sort_order: 3}
+  - {id: math1, name: "대수", sort_order: 2}
+  - {id: math2, name: "미적분Ⅰ", sort_order: 3}
   - {id: stats, name: "확률과 통계", sort_order: 4}
   - {id: middle, name: "중학교 복습", sort_order: 5}
 

@@ -5,8 +5,8 @@ begin;
 
 -- 영역
 insert into areas (area_id, name_ko, sort_order) values ('common', '공통수학', 1) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
-insert into areas (area_id, name_ko, sort_order) values ('math1', '수학Ⅰ', 2) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
-insert into areas (area_id, name_ko, sort_order) values ('math2', '수학Ⅱ', 3) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
+insert into areas (area_id, name_ko, sort_order) values ('math1', '대수', 2) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
+insert into areas (area_id, name_ko, sort_order) values ('math2', '미적분Ⅰ', 3) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 insert into areas (area_id, name_ko, sort_order) values ('stats', '확률과 통계', 4) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 insert into areas (area_id, name_ko, sort_order) values ('middle', '중학교 복습', 5) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 
