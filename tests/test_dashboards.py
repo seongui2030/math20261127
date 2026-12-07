@@ -216,7 +216,8 @@ class TestDashboards(unittest.TestCase):
         self.add_stuck_for("s1")
         app = make_app(self.store, question_pool=Pool([]))
         r = run(call(app, "/me/stuck", cookies=self.stu))
-        self.assertIn("현재 다시 풀 수 있는 공개 문항이 아니에요", r["text"])
+        self.assertNotIn("현재 다시 풀 수 있는 공개 문항이 아니에요", r["text"])   # 출제에서 빠진 문항은 목록에서 제외(A안)
+        self.assertIn("출제에서 빠진 문항 1개", r["text"])
 
     def test_student_cannot_open_teacher_or_admin(self):
         for p in ("/teacher", "/admin"):
@@ -629,6 +630,79 @@ class TestStuckColorsAndMentors(unittest.TestCase):
         self.assertEqual(self.post_mentor("s2")["loc"], "/me/stuck/question?qid=Q2&msg=mentor_log_bad")
         self.assertEqual(self.store.logged, [])
         self.assertEqual(self.changed, [])
+
+
+class TestRetiredStuckExcluded(unittest.TestCase):
+    """출제에서 빠진(퇴역·비공개) 문항의 반복 오답은 목록·단원 띠·교사 표에서 뺀다 (다시 풀어 해결할 방법이 없으므로).
+    s1: U1 '상' 5문제 모두 정답(검은띠 조건) + QSTUCK 2번 오답."""
+
+    def setUp(self):
+        self.store = FakeStore()
+        self.store.rows = [{"student_id": "s1", "day": TODAY, "unit_id": "U1", "qid": f"HIGH{i}", "phase": "ladder",
+                            "level": "high", "correct": True, "answered_at": TODAY + f"T11:0{i}:00"} for i in range(5)]
+        for i in range(2):
+            self.store.rows.append({"student_id": "s1", "day": TODAY, "unit_id": "U1", "qid": "QSTUCK",
+                                    "phase": "retry" if i else "ladder", "level": "low", "correct": False,
+                                    "answered_at": TODAY + f"T12:0{i}:00"})
+        q = lambda qid: {"id": qid, "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
+                         "stem_md": "문제 " + qid, "answer": "1", "solution_md": "해설"}
+        self.live = make_app(self.store, question_pool=Pool([q("QSTUCK"), q("QLIVE")]))      # 아직 출제 중
+        self.retired = make_app(self.store, question_pool=Pool([q("QLIVE")]))               # QSTUCK 퇴역
+        self.stu, self.tea = cookie_for("s1", "student"), cookie_for("t1", "teacher")
+
+    def text(self, app, path, cookies=None, query=""):
+        return run(call(app, path, cookies=cookies or self.stu, query=query))["text"]
+
+    def test_pure_functions_accept_active_set(self):
+        from app.store import stuck_items
+        rows = self.store.rows
+        self.assertEqual(stuck_items(rows), {("s1", "QSTUCK"): 2})
+        self.assertEqual(stuck_items(rows, active={"QSTUCK"}), {("s1", "QSTUCK"): 2})
+        self.assertEqual(stuck_items(rows, active={"QLIVE"}), {})
+        self.assertIsNone(belts.student_belts(rows)["U1"]["belt"])
+        self.assertEqual(belts.student_belts(rows, active={"QLIVE"})["U1"]["belt"], "black")
+        studs = [{"id": "s1", "name": "김하나"}]
+        self.assertEqual(belts.class_view(studs, rows, {"s1"}, {})["U1"]["mentors"], [])
+        v = belts.class_view(studs, rows, {"s1"}, {}, active={"QLIVE"})["U1"]
+        self.assertEqual([m["id"] for m in v["mentors"]], ["s1"])
+        self.assertEqual(v["stuck"], [])
+
+    def test_stuck_list_hides_retired_with_note(self):
+        t = self.text(self.live, "/me/stuck")
+        self.assertIn("qid=QSTUCK", t)
+        self.assertNotIn("출제에서 빠진 문항", t)
+        t = self.text(self.retired, "/me/stuck")
+        self.assertNotIn("QSTUCK", t)
+        self.assertNotIn("현재 다시 풀 수 있는 공개 문항이 아니에요", t)
+        self.assertIn("출제에서 빠진 문항 1개", t)
+
+    def test_retired_question_cannot_be_opened_or_retried(self):
+        self.assertEqual(run(call(self.retired, "/me/stuck/question", cookies=self.stu, query="qid=QSTUCK"))["status"], 404)
+        r = run(call(self.retired, "/me/stuck/retry", "POST", self.stu, {"qid": "QSTUCK", "response": "1"}))
+        self.assertEqual(r["loc"], "/me/stuck?msg=stuck_bad")
+
+    def test_retired_stuck_does_not_block_black_belt(self):
+        live, retired = self.text(self.live, "/me"), self.text(self.retired, "/me")
+        self.assertEqual(retired.count("belt b-black"), live.count("belt b-black") + 1)   # 단원 표 U1 이 검은띠로
+        self.assertIn("검은띠! 친구에게", retired)
+        self.assertNotIn("검은띠! 친구에게", live)
+
+    def test_teacher_pages_ignore_retired_stuck(self):
+        live, retired = self.text(self.live, "/teacher", self.tea), self.text(self.retired, "/teacher", self.tea)
+        self.assertIn('<span class="warn">1문항</span>', live)
+        self.assertNotIn('<span class="warn">1문항</span>', retired)
+        self.assertIn("<b>1</b><span>반복 오답이 있는 학생</span>", live)
+        self.assertIn("<b>0</b><span>반복 오답이 있는 학생</span>", retired)
+        live = self.text(self.live, "/teacher/student", self.tea, "id=s1")
+        retired = self.text(self.retired, "/teacher/student", self.tea, "id=s1")
+        self.assertIn("<code>QSTUCK</code>", live)
+        self.assertNotIn("<code>QSTUCK</code>", retired)
+        self.assertIn("없어요 👍", retired)
+
+    def test_without_pool_nothing_is_filtered(self):
+        t = self.text(make_app(self.store), "/me/stuck")
+        self.assertIn("2번 틀림", t)
+        self.assertNotIn("출제에서 빠진 문항", t)
 
 
 if __name__ == "__main__":

@@ -426,6 +426,11 @@ def clear_mentor_cache(cid: str | None = None) -> None:
         _MENTOR_CACHE.clear()
 
 
+def active_qids() -> set:
+    """지금 학생에게 출제 중인 문항 id. 출제에서 빠진(퇴역·비공개) 문항의 반복 오답은 멘토 자격·학급 표에서 뺀다."""
+    return set(TUTORS["student"].pool.by_id)
+
+
 def class_mentor_view(c: dict) -> dict:
     """이 학생 학급의 단원별 멘토 표 (멘토 기능이 꺼져 있거나 표가 없으면 빈 dict)."""
     if STORE is None or c.get("role") != "student" or not c.get("uid") or not c.get("email"):
@@ -444,7 +449,7 @@ def class_mentor_view(c: dict) -> dict:
             students = STORE.students_of([cid])
             ids = [s["id"] for s in students]
             rows = STORE.answers_of_many(ids, today_kst() - timedelta(days=365))
-            view = B.class_view(students, rows, STORE.mentor_optins(ids), STORE.taught_counts(ids))
+            view = B.class_view(students, rows, STORE.mentor_optins(ids), STORE.taught_counts(ids), active_qids())
         _MENTOR_CACHE[cid] = (time.time(), view)
         return view
     except StoreError:

@@ -120,15 +120,18 @@ def stuck_units_of(rows: list[dict], stuck_qids: set[str]) -> set[str]:
     return {r["unit_id"] for r in rows if r.get("qid") in stuck_qids and r.get("unit_id")}
 
 
-def student_belts(rows: list[dict]) -> dict[str, dict]:
-    """한 학생의 기록(answered_at 오름차순) -> 단원 띠. 반복 오답 단원은 검은띠에서 뺀다."""
-    stuck = {q for (_s, q) in stuck_items([dict(r, student_id="me") for r in rows])}
+def student_belts(rows: list[dict], active: set | None = None) -> dict[str, dict]:
+    """한 학생의 기록(answered_at 오름차순) -> 단원 띠. 반복 오답 단원은 검은띠에서 뺀다.
+    active: 출제 중인 문항 id 모음(주면 출제에서 빠진 문항의 반복 오답은 검은띠를 막지 않음)."""
+    stuck = {q for (_s, q) in stuck_items([dict(r, student_id="me") for r in rows], active=active)}
     return unit_belts(rows, stuck_units_of(rows, stuck))
 
 
-def class_view(students: list[dict], rows: list[dict], optins: set[str], taught: dict[str, int]) -> dict[str, dict]:
+def class_view(students: list[dict], rows: list[dict], optins: set[str], taught: dict[str, int],
+               active: set | None = None) -> dict[str, dict]:
     """학급 단원별 {'mentors': [{id,name,label,opt_in}], 'stuck': [{id,name,n}]}.
-    mentors = 그 단원 검은띠 학생, stuck = 그 단원에 반복 오답이 남은 학생. rows 는 answered_at 오름차순."""
+    mentors = 그 단원 검은띠 학생, stuck = 그 단원에 반복 오답이 남은 학생. rows 는 answered_at 오름차순.
+    active: 출제 중인 문항 id 모음(student_belts 와 같음)."""
     by: dict[str, list] = {}
     for r in rows:
         by.setdefault(r["student_id"], []).append(r)
@@ -137,11 +140,11 @@ def class_view(students: list[dict], rows: list[dict], optins: set[str], taught:
     for sid, mine in by.items():
         if sid not in names:
             continue
-        for uid, info in student_belts(mine).items():
+        for uid, info in student_belts(mine, active).items():
             if info["belt"] == "black":
                 out.setdefault(uid, {"mentors": [], "stuck": []})["mentors"].append(
                     {"id": sid, "name": names[sid], "label": belt_label("black", taught.get(sid, 0)), "opt_in": sid in optins})
-    for (sid, qid), n in stuck_items(rows).items():
+    for (sid, qid), n in stuck_items(rows, active=active).items():
         if sid not in names:
             continue
         uid = next((r["unit_id"] for r in by.get(sid, []) if r["qid"] == qid), None)

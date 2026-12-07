@@ -74,13 +74,14 @@ def stu(sid):
 
 class MentorScenarioBase(unittest.TestCase):
     def setUp(self):
-        self.old_store = m.STORE
+        self.old_store, self.old_active = m.STORE, m.active_qids
         self.store = FakeStore()
         m.STORE = self.store
+        m.active_qids = lambda: None                            # 가상 문항이라 출제 중 문항 거르기는 끔
         m.clear_mentor_cache()
 
     def tearDown(self):
-        m.STORE = self.old_store
+        m.STORE, m.active_qids = self.old_store, self.old_active
         m.clear_mentor_cache()
 
     def offered(self, sid, unit=U):
@@ -120,6 +121,18 @@ class TestMentorEligibility(MentorScenarioBase):
 
     def test_other_class_not_in_class_table(self):
         self.assertNotIn("s7", self.mentors)
+
+    def test_repeat_wrong_on_retired_question_does_not_block(self):
+        live = {r["qid"] for r in ROWS} - {"s4-mid-x"}          # s4 의 반복 오답 문항이 출제에서 빠짐
+        m.active_qids = lambda: live
+        self.refresh()
+        view = m.class_mentor_view(stu("s6")).get(U, {})
+        self.assertIn("s4", {x["id"] for x in view.get("mentors", [])})
+        self.assertNotIn("s4", {x["id"] for x in view.get("stuck", [])})
+
+    def test_main_active_qids_is_student_pool(self):
+        m.active_qids = self.old_active
+        self.assertEqual(m.active_qids(), set(m.TUTORS["student"].pool.by_id))
 
 
 class TestMentorsByClass(MentorScenarioBase):

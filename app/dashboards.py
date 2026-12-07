@@ -188,9 +188,9 @@ def belt_chip(belt: str | None, taught: int = 0) -> str:
     return '<span class="belt b-' + (belt or "none") + '">' + esc(B.belt_label(belt, taught)) + "</span>"
 
 
-def unit_belt_table(rows: list[dict], taught: int = 0) -> str:
+def unit_belt_table(rows: list[dict], taught: int = 0, active: set | None = None) -> str:
     """단원 띠 표 (새 문제 풀이 기준). 띠가 높은 단원부터."""
-    info = B.student_belts(rows)
+    info = B.student_belts(rows, active)
     if not info:
         return '<p class="muted">아직 푼 단원이 없어요. 문제를 풀면 단원마다 띠가 생겨요.</p>'
     names = unit_names()
@@ -251,6 +251,8 @@ async def form_values_of(request: Request) -> dict[str, list[str]]:
 
 def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, question_pool=None) -> list[tuple[str, object, list[str]]]:
     store = store or Store(cfg)
+    # 지금 학생에게 출제 중인 문항. 이 밖의(퇴역·비공개) 문항은 다시 풀 수 없으므로 반복 오답·단원 띠·교사 표에서 뺀다.
+    active = set(question_pool.by_id) if question_pool is not None else None
 
     def user_of(request: Request):
         return auth.user_from_cookies(request.cookies, cfg.secret)
@@ -270,7 +272,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
     def stuck_rows(user: dict):
         since = today_kst() - timedelta(days=HISTORY_DAYS)
         rows = store.answers_of(user["uid"], since)
-        stuck = stuck_items([dict(r, student_id=user["uid"]) for r in rows])
+        stuck = stuck_items([dict(r, student_id=user["uid"]) for r in rows], active=active)
         return rows, stuck
 
     def question_figure(q: dict) -> str:
@@ -325,6 +327,10 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                          ('<span class="hot">⬆ 방금 +1</span>' if just else '') + '<br>' + action + '</li>')
         content = ("<ul>" + "".join(items) + "</ul>" if items else
                    '<p class="ok">미해결 반복 오답을 모두 해결했어요! 🥳</p>')
+        gone = len(stuck_items([dict(r, student_id=user["uid"]) for r in rows])) - len(stuck) if active is not None else 0
+        if gone > 0:
+            content += ('<p class="muted">출제에서 빠진 문항 ' + str(gone) + '개는 다시 풀 수 없어서 목록에서 제외했어요. '
+                        "(단원 띠에도 영향을 주지 않아요)</p>")
         body = ('<h1>🔁 반복 오답</h1><div class="card"><p>내가 아직 맞히지 못한 문항이에요. 문제를 다시 풀어 맞히면 이 목록에서 사라지고 단원 띠에도 반영됩니다.</p>' +
                 content + '<p><a href="/me">← 내 기록</a></p></div>')
         flash = request.query_params.get("msg")
@@ -424,7 +430,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             students = store.students_of([cid])
             ids = [s["id"] for s in students]
             rows = store.answers_of_many(ids, today_kst() - timedelta(days=HISTORY_DAYS))
-            view = B.class_view(students, rows, store.mentor_optins(ids), store.taught_counts(ids))
+            view = B.class_view(students, rows, store.mentor_optins(ids), store.taught_counts(ids), active)
             return cid, B.mentors_for(view, unit_id, user["uid"])
         except StoreError:
             return None
@@ -513,7 +519,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 '<div class="kpi"><b>' + str(black_days) + '일</b><span>이번 달 검은띠 날</span></div></div>'
                 '<div class="card"><p>' + goal_txt + "</p>" + month_nav("/me", y, m) +
                 calendar_html(month_cells(daily, y, m, today, exc, since=first_day(rows) or date.max, belts=day_b)) + legend() + "</div>"
-                '<div class="card"><h2>🥋 단원 띠</h2>' + unit_belt_table(rows, taught) + "</div>" +
+                '<div class="card"><h2>🥋 단원 띠</h2>' + unit_belt_table(rows, taught, active) + "</div>" +
                 mentor_card(rows, ready, opted, taught, learned))
         flash = request.query_params.get("msg")
         if flash in MSG:
@@ -523,7 +529,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
     def mentor_card(rows, ready, opted, taught, learned) -> str:
         if not ready:
             return ""
-        blacks = [names_of(u) for u, v in B.student_belts(rows).items() if v["belt"] == "black"]
+        blacks = [names_of(u) for u, v in B.student_belts(rows, active).items() if v["belt"] == "black"]
         head = ('<div class="card"><h2>🤝 멘토 (가르치며 배우기)</h2>'
                 "<p>친구에게 가르친 횟수 <b>" + str(taught) + "회</b> · 친구에게 배운 횟수 <b>" + str(learned) + "회</b></p>")
         if not blacks:
@@ -589,11 +595,11 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         except StoreError:
             return sorry(user)
         since14 = (today - timedelta(days=14)).isoformat()
-        stats = class_today(mine, [r for r in rows if str(r["day"]) >= since14], today, exc)
+        stats = class_today(mine, [r for r in rows if str(r["day"]) >= since14], today, exc, active=active)
         by_sid: dict[str, list] = {}
         for r in rows:
             by_sid.setdefault(r["student_id"], []).append(r)
-        belt_cnt = {sid: [v["belt"] for v in B.student_belts(rs).values()] for sid, rs in by_sid.items()}
+        belt_cnt = {sid: [v["belt"] for v in B.student_belts(rs, active).values()] for sid, rs in by_sid.items()}
         met = sum(1 for s in stats if s["met"])
         started = sum(1 for s in stats if s["answered"] > 0)
         pending_n = sum(1 for s in stats if s["pending"])
@@ -645,7 +651,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         if not ready:
             return ('<div class="card"><h2>🤝 멘토 연결</h2><p class="muted">멘토 기능을 쓰려면 Supabase 에서 '
                     "<code>db/007_mentoring.sql</code> 을 한 번 실행해 주세요.</p></div>")
-        view = B.class_view(mine, rows, optins, taught)
+        view = B.class_view(mine, rows, optins, taught, active)
         names = unit_names()
         trs = []
         for uid, v in sorted(view.items(), key=lambda kv: (-len(kv[1]["stuck"]), names.get(kv[0], kv[0]))):
@@ -708,7 +714,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         except StoreError:
             return sorry(user)
         daily = daily_counts(rows)
-        stuck = stuck_items([dict(r, student_id=sid) for r in rows])
+        stuck = stuck_items([dict(r, student_id=sid) for r in rows], active=active)
         units: dict[str, list] = {}
         for r in rows:
             u = units.setdefault(r["unit_id"], [0, 0])
@@ -729,7 +735,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 legend() + "</div>"
                 '<div class="card"><h2>반복 오답 문항</h2>' + stuck_html + "</div>"
                 '<div class="card"><h2>🥋 단원 띠 <span class="muted">(멘토로 가르친 횟수 ' + str(taught) + "회)</span></h2>" +
-                unit_belt_table(rows, taught) + "</div>"
+                unit_belt_table(rows, taught, active) + "</div>"
                 '<div class="card scroll"><h2>최근 풀이한 단원 (다시 풀기 포함)</h2><table><tr><th>단원</th><th>푼 횟수</th><th>정답</th></tr>' +
                 unit_rows + "</table></div>"
                 '<div class="card"><h2>📝 상담 메모</h2>'

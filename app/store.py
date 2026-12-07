@@ -318,11 +318,14 @@ def first_day(rows: list[dict]) -> date | None:
     return date.fromisoformat(min(days)) if days else None
 
 
-def stuck_items(rows: list[dict], min_wrong: int = 2) -> dict[tuple, int]:
-    """(학생, 문항) 중 틀린 횟수가 min_wrong 이상이고, 마지막 제출이 오답인 것 -> 틀린 횟수. (맞힌 뒤에는 해결된 것으로 본다)"""
+def stuck_items(rows: list[dict], min_wrong: int = 2, active: set | None = None) -> dict[tuple, int]:
+    """(학생, 문항) 중 틀린 횟수가 min_wrong 이상이고, 마지막 제출이 오답인 것 -> 틀린 횟수. (맞힌 뒤에는 해결된 것으로 본다)
+    active: 지금 학생에게 출제 중인 문항 id 모음. 주면 그 밖의(퇴역·비공개) 문항은 다시 풀 수 없으므로 뺀다. None 이면 거르지 않음."""
     wrong: dict[tuple, int] = {}
     last_ok: dict[tuple, bool] = {}
     for r in rows:                                           # answered_at 오름차순이어야 함
+        if active is not None and r["qid"] not in active:
+            continue
         k = (r.get("student_id"), r["qid"])
         last_ok[k] = bool(r["correct"])
         if not r["correct"]:
@@ -331,13 +334,14 @@ def stuck_items(rows: list[dict], min_wrong: int = 2) -> dict[tuple, int]:
 
 
 def class_today(students: list[dict], rows: list[dict], today: date, exceptions: set[str], goal: int = GOAL,
-                idle_school_days: int = 3) -> list[dict]:
-    """학생마다 오늘 푼 수·맞힌 수·목표 달성 여부·최근 연속 미접속(평일) 일수·반복 오답 문항 수를 계산한다."""
+                idle_school_days: int = 3, active: set | None = None) -> list[dict]:
+    """학생마다 오늘 푼 수·맞힌 수·목표 달성 여부·최근 연속 미접속(평일) 일수·반복 오답 문항 수를 계산한다.
+    active: stuck_items 와 같음(출제에서 빠진 문항의 반복 오답은 세지 않음)."""
     by_student: dict[str, list[dict]] = {}
     for r in rows:
         by_student.setdefault(r["student_id"], []).append(r)
     stuck_by: dict[str, int] = {}
-    for (sid, _q) in stuck_items(rows):
+    for (sid, _q) in stuck_items(rows, active=active):
         stuck_by[sid] = stuck_by.get(sid, 0) + 1
     out = []
     for s in students:
