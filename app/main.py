@@ -126,7 +126,8 @@ with gr.Blocks(**_blocks_kwargs) as demo:
     with gr.Column(visible=False) as area_col:
         gr.Markdown("### 자연어로 시작하기\n예: `확률 문제를 풀고 싶어`, `중학교 확률 하 단계부터`, `보름달과 관련된 문제`")
         with gr.Row():
-            intent_query = gr.Textbox(label="무엇을 공부하고 싶나요?", placeholder="풀고 싶은 단원이나 상황을 적어 주세요", scale=5)
+            intent_query = gr.Textbox(label="무엇을 공부하고 싶나요?", placeholder="풀고 싶은 단원이나 상황을 적어 주세요", scale=5,
+                                      interactive=True)          # 학생이 글자를 칠 수 있게 (연결 없으면 Gradio 가 읽기 전용으로 그림)
             intent_btn = gr.Button("찾아서 시작", variant="primary", scale=1)
         intent_md = gr.Markdown("")
         with gr.Row(elem_classes="cards"):
@@ -508,6 +509,8 @@ def on_again(c):
 with demo:  # 버튼 연결은 반드시 Blocks 안에서 해야 합니다
     demo.load(on_load, None, ALL)
     hello_btn.click(on_hello, [name_box, ctx], ALL)
+    intent_btn.click(natural_start, [intent_query, ctx], ALL)      # 자연어로 시작하기: '찾아서 시작' 버튼
+    intent_query.submit(natural_start, [intent_query, ctx], ALL)   #                    입력상자에서 Enter
     for _aid, _b in area_btns.items():
         _b.click(lambda c, a=_aid: pick_area(a, c), [ctx], ALL)
     for (_aid, _uid), _b in unit_btns.items():
