@@ -58,14 +58,14 @@ class TestIntentWording(unittest.TestCase):
         cls.texts = [str(x["props"].get("value") or "") for x in cls.comps if x.get("type") == "markdown"]
 
     def test_label(self):
-        self.assertEqual(self.box["label"], "풀고 싶은 단원이나 문제, 그냥 말해 줘")
+        self.assertEqual(self.box["label"], "🔎 바로 찾기: 풀고 싶은 단원이나 문제, 그냥 말해 줘")
 
     def test_placeholder_has_examples(self):
         self.assertEqual(self.box["placeholder"], "예: 주사위 문제, 확률 문제, 중학교 확률 하 단계부터")
 
-    def test_old_example_line_removed_but_title_kept(self):
+    def test_old_example_line_and_duplicate_title_removed(self):
         joined = "\n".join(self.texts)
-        self.assertIn("자연어로 시작하기", joined)
+        self.assertNotIn("자연어로 시작하기", joined)             # 제목은 없애고 입력칸 이름 하나만 (첫 화면 정리 3번)
         for old in ("보름달과 관련된 문제", "확률 문제를 풀고 싶어", "무엇을 공부하고 싶나요?"):
             self.assertNotIn(old, joined, old)
         self.assertNotEqual(self.box["label"], "무엇을 공부하고 싶나요?")

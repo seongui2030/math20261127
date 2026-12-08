@@ -87,6 +87,11 @@ CSS = r"""
 .solution .katex-display { margin: 0.35em 0 !important; text-align: left !important; overflow-x: auto; overflow-y: hidden; }
 .solution .katex-display > .katex { text-align: left !important; }
 .solution .katex .text, .solution .katex .textrm, .solution .katex .mord.text { font-family: inherit !important; }
+/* 첫 화면: 위쪽 메뉴 링크는 글자 중간에서 줄바꿈하지 않음, '바로 찾기' 버튼은 입력칸 옆에 작게 */
+.topbar a { white-space: nowrap; }
+.intent-row { flex-wrap: nowrap !important; align-items: flex-end; gap: 8px !important; }
+.intent-row > *:first-child { min-width: 0 !important; }
+.intent-row button { white-space: nowrap; min-height: 44px; }
 """
 
 
@@ -113,7 +118,7 @@ else:                                                    # css 를 launch()/moun
 
 with gr.Blocks(**_blocks_kwargs) as demo:
     ctx = gr.State({})
-    who_md = gr.Markdown("")
+    who_md = gr.Markdown("", elem_classes="topbar")       # 이름 줄 + 메뉴 줄 (링크 글자가 쪼개지지 않게 CSS .topbar a)
     say = gr.Markdown("")
     msg = gr.Markdown("")
 
@@ -125,12 +130,11 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 
     # 1. 영역 카드
     with gr.Column(visible=False) as area_col:
-        gr.Markdown("### 자연어로 시작하기")
-        with gr.Row():
-            intent_query = gr.Textbox(label="풀고 싶은 단원이나 문제, 그냥 말해 줘",
+        with gr.Row(elem_classes="intent-row"):              # 입력칸 + 옆의 작은 보조 버튼 (휴대폰에서도 한 줄)
+            intent_query = gr.Textbox(label="🔎 바로 찾기: 풀고 싶은 단원이나 문제, 그냥 말해 줘",
                                       placeholder="예: 주사위 문제, 확률 문제, 중학교 확률 하 단계부터", scale=5,
                                       interactive=True)          # 학생이 글자를 칠 수 있게 (연결 없으면 Gradio 가 읽기 전용으로 그림)
-            intent_btn = gr.Button("찾아서 시작", variant="primary", scale=1)
+            intent_btn = gr.Button("찾아서 시작", variant="secondary", size="sm", scale=0, min_width=96)
         intent_md = gr.Markdown("")
         with gr.Row(elem_classes="cards"):
             area_btns = {}
@@ -252,6 +256,20 @@ def current_user(request) -> dict | None:
 
 
 # ------------------------------------------------------------------ 동작
+def who_line(u: dict) -> str:
+    """위쪽 사용자 줄: 첫 줄은 이름·역할, 둘째 줄은 대시보드(app/dashboards.layout)와 같은 메뉴 + 로그아웃."""
+    who_name = (u.get("label") + " " if u.get("label") else "") + u["name"]
+    links = ["[✏️ 문제 풀기](/app)", "[📅 내 기록](/me)"]
+    if u["role"] == "student":
+        links.append("[🔁 반복 오답](/me/stuck)")
+    if u["role"] in ("teacher", "admin"):
+        links.append("[👩‍🏫 교사](/teacher)")
+    if u["role"] == "admin":
+        links += ["[🛠️ 관리자](/admin)", "[🚩 오류 신고](/admin/reports)", "[📦 학년도 전환](/admin/year)"]
+    links.append("[로그아웃](/logout)")
+    return f"👤 **{who_name}** ({ROLE_KO.get(u['role'], u['role'])})  \n" + " · ".join(links)
+
+
 def on_load(request: gr.Request):
     if not AUTH_ON:
         return view("welcome", who="")
@@ -260,14 +278,7 @@ def on_load(request: gr.Request):
         return view("none", say="## 로그인이 필요해요\n[로그인 화면으로 가기](/login)")
     c = {"uid": u["uid"], "email": u["email"], "name": u["name"], "role": u["role"], "label": u.get("label") or ""}
     cards, any_visible = card_visibility(c)
-    who_name = (u.get("label") + " " if u.get("label") else "") + u["name"]
-    who = f"👤 **{who_name}** ({ROLE_KO.get(u['role'], u['role'])}) · [로그아웃](/logout)"
-    links = ["[📅 내 기록](/me)"]
-    if u["role"] in ("teacher", "admin"):
-        links.append("[👩‍🏫 교사 대시보드](/teacher)")
-    if u["role"] == "admin":
-        links.append("[🛠️ 관리자](/admin)")
-    who += "  \n" + " · ".join(links)
+    who = who_line(u)
     if not any_visible:
         out = view("none", ctx=c, who=who, say=f"## 안녕, {u['name']}! 👋\n아직 학생에게 공개된 문제가 없어요. 선생님이 준비하는 중이에요. 🙏")
     else:
