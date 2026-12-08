@@ -35,9 +35,11 @@ class TestIntentInputWiring(unittest.TestCase):
     def test_textbox_is_interactive(self):
         self.assertTrue(self.comp["props"].get("interactive"), "입력상자가 읽기 전용이면 학생이 글자를 칠 수 없음")
 
-    def test_button_click_runs_search_with_query(self):
-        deps = self._deps_for(m.intent_btn._id, "click")
-        self.assertEqual(len(deps), 1, "'찾아서 시작' 버튼에 연결된 동작이 없음")
+    def test_button_inside_box_runs_search_with_query(self):
+        # '찾아서 시작'은 입력칸 안쪽 버튼(submit_btn) -> 누르면 Enter 와 같은 submit 이벤트
+        self.assertEqual(self.comp["props"].get("submit_btn"), "찾아서 시작")
+        deps = self._deps_for(m.intent_query._id, "submit")
+        self.assertEqual(len(deps), 1, "'찾아서 시작' 버튼(입력칸 안)에 연결된 동작이 없음")
         self.assertIn(m.intent_query._id, deps[0]["inputs"])
         self.assertIn(m.ctx._id, deps[0]["inputs"])
 

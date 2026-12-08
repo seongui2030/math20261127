@@ -87,11 +87,8 @@ CSS = r"""
 .solution .katex-display { margin: 0.35em 0 !important; text-align: left !important; overflow-x: auto; overflow-y: hidden; }
 .solution .katex-display > .katex { text-align: left !important; }
 .solution .katex .text, .solution .katex .textrm, .solution .katex .mord.text { font-family: inherit !important; }
-/* 첫 화면: 위쪽 메뉴 링크는 글자 중간에서 줄바꿈하지 않음, '바로 찾기' 버튼은 입력칸 옆에 작게 */
+/* 첫 화면: 위쪽 메뉴 링크는 글자 중간에서 줄바꿈하지 않음 */
 .topbar a { white-space: nowrap; }
-.intent-row { flex-wrap: nowrap !important; align-items: flex-end; gap: 8px !important; }
-.intent-row > *:first-child { min-width: 0 !important; }
-.intent-row button { white-space: nowrap; min-height: 44px; }
 """
 
 
@@ -130,11 +127,11 @@ with gr.Blocks(**_blocks_kwargs) as demo:
 
     # 1. 영역 카드
     with gr.Column(visible=False) as area_col:
-        with gr.Row(elem_classes="intent-row"):              # 입력칸 + 옆의 작은 보조 버튼 (휴대폰에서도 한 줄)
-            intent_query = gr.Textbox(label="🔎 바로 찾기: 풀고 싶은 단원이나 문제, 그냥 말해 줘",
-                                      placeholder="예: 주사위 문제, 확률 문제, 중학교 확률 하 단계부터", scale=5,
-                                      interactive=True)          # 학생이 글자를 칠 수 있게 (연결 없으면 Gradio 가 읽기 전용으로 그림)
-            intent_btn = gr.Button("찾아서 시작", variant="secondary", size="sm", scale=0, min_width=96)
+        # '찾아서 시작'은 입력칸 안쪽 오른쪽 버튼(submit_btn). 누르면 Enter 와 같은 submit 이벤트
+        intent_query = gr.Textbox(label="🔎 바로 찾기: 풀고 싶은 단원이나 문제, 그냥 말해 줘",
+                                  placeholder="예: 주사위 문제, 확률 문제, 중학교 확률 하 단계부터",
+                                  submit_btn="찾아서 시작",
+                                  interactive=True)              # 학생이 글자를 칠 수 있게 (연결 없으면 Gradio 가 읽기 전용으로 그림)
         intent_md = gr.Markdown("")
         with gr.Row(elem_classes="cards"):
             area_btns = {}
@@ -257,15 +254,13 @@ def current_user(request) -> dict | None:
 
 # ------------------------------------------------------------------ 동작
 def who_line(u: dict) -> str:
-    """위쪽 사용자 줄: 첫 줄은 이름·역할, 둘째 줄은 대시보드(app/dashboards.layout)와 같은 메뉴 + 로그아웃."""
+    """위쪽 사용자 줄: 첫 줄은 이름·역할, 둘째 줄은 짧은 메뉴(문제 풀기·내 기록·[교사|관리자]·로그아웃) 한 줄."""
     who_name = (u.get("label") + " " if u.get("label") else "") + u["name"]
-    links = ["[✏️ 문제 풀기](/app)", "[📅 내 기록](/me)"]
-    if u["role"] == "student":
-        links.append("[🔁 반복 오답](/me/stuck)")
-    if u["role"] in ("teacher", "admin"):
+    links = ["[✏️ 문제 풀기](/app)", "[📅 내 기록](/me)"]       # 학생은 이 둘 + 로그아웃 (반복 오답은 내 기록 화면 메뉴에서)
+    if u["role"] == "teacher":
         links.append("[👩‍🏫 교사](/teacher)")
     if u["role"] == "admin":
-        links += ["[🛠️ 관리자](/admin)", "[🚩 오류 신고](/admin/reports)", "[📦 학년도 전환](/admin/year)"]
+        links.append("[🛠️ 관리자](/admin)")               # 오류 신고·학년도 전환은 관리자 화면 메뉴에서
     links.append("[로그아웃](/logout)")
     return f"👤 **{who_name}** ({ROLE_KO.get(u['role'], u['role'])})  \n" + " · ".join(links)
 
@@ -628,8 +623,7 @@ def on_again(c):
 with demo:  # 버튼 연결은 반드시 Blocks 안에서 해야 합니다
     demo.load(on_load, None, ALL)
     hello_btn.click(on_hello, [name_box, ctx], ALL)
-    intent_btn.click(natural_start, [intent_query, ctx], ALL)      # 자연어로 시작하기: '찾아서 시작' 버튼
-    intent_query.submit(natural_start, [intent_query, ctx], ALL)   #                    입력상자에서 Enter
+    intent_query.submit(natural_start, [intent_query, ctx], ALL)   # 바로 찾기: Enter 또는 칸 안 '찾아서 시작' 버튼
     for _aid, _b in area_btns.items():
         _b.click(lambda c, a=_aid: pick_area(a, c), [ctx], ALL)
     for (_aid, _uid), _b in unit_btns.items():

@@ -42,23 +42,15 @@ class TestWhoLine(unittest.TestCase):
         self.assertNotIn("로그아웃", first)                       # 로그아웃은 메뉴 줄로
         self.assertIn("[로그아웃](/logout)", second)
 
-    def test_student_menu_matches_dashboard(self):
+    def test_student_menu_is_three_items(self):
         menu = m.who_line(user("student")).split("\n", 1)[1]
-        for link in ("[✏️ 문제 풀기](/app)", "[📅 내 기록](/me)", "[🔁 반복 오답](/me/stuck)", "[로그아웃](/logout)"):
-            self.assertIn(link, menu)
-        for link in ("/teacher", "/admin"):
-            self.assertNotIn(link, menu)
-        self.assertLess(menu.index("/app"), menu.index("/me)"))
-        self.assertLess(menu.index("/me/stuck"), menu.index("/logout"))
+        self.assertEqual(menu, "[✏️ 문제 풀기](/app) · [📅 내 기록](/me) · [로그아웃](/logout)")
 
     def test_teacher_and_admin_menu(self):
         t = m.who_line(user("teacher", "")).split("\n", 1)[1]
-        self.assertIn("[👩‍🏫 교사](/teacher)", t)
-        self.assertNotIn("/me/stuck", t)
-        self.assertNotIn("/admin", t)
+        self.assertEqual(t, "[✏️ 문제 풀기](/app) · [📅 내 기록](/me) · [👩‍🏫 교사](/teacher) · [로그아웃](/logout)")
         a = m.who_line(user("admin", "")).split("\n", 1)[1]
-        for link in ("/teacher", "[🛠️ 관리자](/admin)", "[🚩 오류 신고](/admin/reports)", "[📦 학년도 전환](/admin/year)"):
-            self.assertIn(link, a)
+        self.assertEqual(a, "[✏️ 문제 풀기](/app) · [📅 내 기록](/me) · [🛠️ 관리자](/admin) · [로그아웃](/logout)")
 
     def test_no_label(self):
         self.assertTrue(m.who_line(user("teacher", "")).startswith("👤 **테스트멘토** (교사)"))
@@ -84,15 +76,12 @@ class TestSearchRow(unittest.TestCase):
         md = [str(x["props"].get("value") or "") for x in self.cfg["components"] if x.get("type") == "markdown"]
         self.assertFalse(any("자연어로 시작하기" in t for t in md), "제목과 입력칸 이름이 같은 말을 두 번 하지 않게")
 
-    def test_search_button_is_small_secondary_beside_input(self):
-        props = self.comps[m.intent_btn._id]["props"]
-        self.assertEqual(props.get("value"), "찾아서 시작")
-        self.assertEqual(props.get("variant"), "secondary")
-        self.assertEqual(props.get("size"), "sm")
-        row = _parent(self.cfg["layout"], m.intent_btn._id)
-        self.assertIsNotNone(_find(row, m.intent_query._id), "버튼은 입력칸과 같은 줄")
-        self.assertIn("intent-row", self.comps[row["id"]]["props"].get("elem_classes") or [])
-        self.assertRegex(m.CSS, r"\.intent-row\s*\{[^}]*flex-wrap:\s*nowrap")      # 휴대폰에서도 옆에
+    def test_search_button_inside_box(self):
+        props = self.comps[m.intent_query._id]["props"]
+        self.assertEqual(props.get("submit_btn"), "찾아서 시작")             # 입력칸 안쪽 오른쪽 버튼
+        self.assertFalse(hasattr(m, "intent_btn"), "바깥 버튼은 없앰")
+        self.assertFalse(any(x.get("type") == "button" and x["props"].get("value") == "찾아서 시작"
+                             for x in self.cfg["components"]))
 
     def test_area_cards_unchanged(self):
         for b in m.area_btns.values():
