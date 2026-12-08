@@ -250,6 +250,22 @@ class ThinUnitTests(unittest.TestCase):
         self.assertEqual(make_pool(0, 8, 2).usable_levels("U01"), ["mid", "high"])
         self.assertEqual(make_pool(2, 2, 2).usable_levels("U01"), [])                 # 합계 6개면 카드 없음
 
+    def test_hidden_still_count_toward_min_pool(self):
+        """오류 신고로 숨긴 문항도 단원 합계(min_pool)에는 센다 -> 신고 몇 건으로 단원 카드가 사라지지 않게 (12-08 M33)."""
+        pool = make_pool(6, 4, 1)                                  # 합계 11
+        pool.hide("U01-mid-0")
+        pool.hide("U01-mid-1")                                     # 숨기지 않은 문항은 9개
+        self.assertEqual(pool.usable_levels("U01"), ["low", "mid", "high"])
+        self.assertEqual(pool.counts("U01"), {"low": 6, "mid": 2, "high": 1})   # 출제·화면 숫자는 숨긴 것 뺌
+
+    def test_level_with_only_hidden_is_not_usable(self):
+        pool = make_pool(9, 0, 1)
+        pool.hide("U01-high-0")                                    # 상 난이도는 숨긴 문항뿐
+        self.assertEqual(pool.usable_levels("U01"), ["low"])
+        for i in range(9):
+            pool.hide(f"U01-low-{i}")                              # 모두 숨기면 카드 없음
+        self.assertEqual(pool.usable_levels("U01"), [])
+
     def test_thin_unit_session_runs(self):
         pool = make_pool(0, 8, 2)
         s = start_session(pool, "U01", "low")

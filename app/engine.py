@@ -7,7 +7,7 @@
 규칙 (모든 숫자는 Rules 에서 바꿀 수 있음)
   1. 학생이 단원과 시작 난이도(하/중/상)를 고른다.
   2. 사다리: 맞히면 한 단계 위 난이도로, 틀리면 같은 난이도에 머문다. 같은 난이도에서 2번 연속 틀리면 한 단계 내려간다.
-  3. 얇은 칸: 단원 전체 문항이 min_pool(기본 10)개 미만이면 열리지 않는다.
+  3. 얇은 칸: 단원 전체 문항이 min_pool(기본 10)개 미만이면 열리지 않는다(오류 신고로 숨긴 문항도 합계에는 셈).
      단원 전체가 min_pool 개 이상이면 문항이 1개 이상 있는 난이도는 모두 선택·출제할 수 있고,
      진행 중 그 난이도 문항이 떨어지면 가장 가까운 난이도로 이어진다. (문항이 없는 난이도는 thin:<난이도> 로 표시)
   4. 오답 재도전: 처음 틀린 문제는 다른 문제를 retry_gap(기본 2)개 푼 뒤 다시 낸다. 다시 맞히면 해결,
@@ -344,10 +344,12 @@ class Pool:
         return {lv: len(self.cell(unit_id, lv)) for lv in LEVELS}
 
     def usable_levels(self, unit_id: str, rules: Rules = Rules()) -> list[str]:
-        """풀 수 있는 난이도. 단원 전체 문항이 min_pool 개 이상이면 문항이 1개 이상 있는 난이도를 모두 쓴다."""
-        c = self.counts(unit_id)
-        if sum(c.values()) < rules.min_pool:
+        """풀 수 있는 난이도. 단원 전체 문항이 min_pool 개 이상이면 문항이 1개 이상 있는 난이도를 모두 쓴다.
+        단원 합계에는 오류 신고로 숨긴 문항도 센다(신고 몇 건으로 단원 카드가 사라지지 않게). 난이도는 숨기지 않은 문항이 있어야 쓴다."""
+        total = sum(len(self._cell.get((unit_id, lv), [])) for lv in LEVELS)
+        if total < rules.min_pool:
             return []
+        c = self.counts(unit_id)
         return [lv for lv in LEVELS if c[lv] > 0]
 
 
