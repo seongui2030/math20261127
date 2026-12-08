@@ -84,7 +84,8 @@ math20261127/
 - **U** `tests/test_tutor.py`: `BogiBreakTest` 4개
 - **U** `app/images.py`: 그림 실패(None)를 캐시에 기억하던 문제 수정 → 실패는 다음 요청 때 다시 시도, 성공만 기억. 요청에 User-Agent 붙임, 실패 시 HF Logs 에 `[그림 실패] 경로: 오류` 출력.
   - 원인 확인: 신고 8건 qid 를 SQL 로 확인 → B 013133·013134·013135·013138·013156, EBSi h1 2021_03_q12·2023_03_q05·2026_03_q10. DB 의 그림 경로·`SUPABASE_EBSI_COLUMNS=on`·Storage 공개 주소 모두 정상이었음.
-- **A** `tests/test_images.py`: 3개 (실패 미캐시, 성공 캐시·User-Agent, 잘못된 경로)
+- **A** `tests/test_images.py`: 5개 (실패 미캐시, 성공 캐시·User-Agent, 잘못된 경로, 주소 공백 제거, 실패 이유 로그)
+- **U** `app/images.py` (2차): 배포 후에도 HF Logs 에 `[그림 실패] aihub/b/m3_013134_1.png: HTTPError 400` → `FIGURE_BASE_URL` 앞뒤 공백·줄바꿈 제거, 실패 로그에 Storage 응답 본문·요청 주소 추가. (Supabase Storage 는 파일·버킷이 없을 때 400 을 돌려줌 → 주소가 다르면 로그로 바로 보임)
 - **U** `app/engine.py` `Pool.usable_levels`: 단원 카드 기준(min_pool 10)에 **오류 신고로 숨긴 문항도 셈**(사용자 결정 12-08). 난이도는 숨기지 않은 문항이 있어야 씀. 원인: M33(11개)에서 신고로 2개가 숨겨져 9개 → 학생 화면에서 단원 카드가 사라짐. `tests/test_engine.py` 2개 추가.
 - **A** `tools/review/aihub_ov_batch25.py`: A `014560`(보기 ㄹ 에 빠진 `=0`), `014357`(보기 ⑤ ㄹ 중복·옛한글 자모), `014384`(옛한글 자모) → `aihub_A_fixed.jsonl` 재생성 (5555행 유지, 3문항만 변경)
 - **A** `tools/review/aihub_b_ov2.py`: B `013156`(학생 12중 명), `013138`(야원→야윈) → `aihub_B_sel.jsonl` 재생성 (912행 유지, 2문항만 변경). `aihub_b_ov1.py` 다음에 실행.
@@ -97,7 +98,7 @@ math20261127/
 
 ## 6. 현재 정상 작동하는 기능 (확인 범위)
 
-- 자체 테스트: `python -m unittest discover -s tests` → **280개 통과** (2026-12-08). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
+- 자체 테스트: `python -m unittest discover -s tests` → **282개 통과** (2026-12-08). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
 - HF Space 배포본: `space/main` = `79c4b93 deploy 2026-12-07 11:11` (12/07 커밋까지 반영된 것으로 보임). 운영 화면의 기능별 동작은 미확인.
 
 ## 7. 해결되지 않은 문제

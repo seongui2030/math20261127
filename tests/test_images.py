@@ -61,6 +61,29 @@ class ImagesTest(unittest.TestCase):
         self.assertEqual(calls[0].full_url, "https://example.test/storage/figures/ebsi/h1/x.png")
         self.assertTrue(calls[0].get_header("User-agent"))
 
+    def test_base_url_whitespace_is_stripped(self):
+        """Space 변수에 붙여 넣을 때 섞인 공백·줄바꿈 때문에 Storage 가 400 을 돌려주던 문제 (12-08 로그)"""
+        calls = []
+
+        def urlopen(req, timeout=None):
+            calls.append(req)
+            return FakeResp(png_bytes())
+        with mock.patch.dict(os.environ, {"FIGURE_BASE_URL": "  https://example.test/storage/figures/ \n"}), \
+                mock.patch.object(images.urllib.request, "urlopen", urlopen):
+            self.assertIsNotNone(images.load_stack(["aihub/b/m3_013134_1.png"]))
+        self.assertEqual(calls[0].full_url, "https://example.test/storage/figures/aihub/b/m3_013134_1.png")
+
+    def test_http_error_logs_reason_from_body(self):
+        err = images.urllib.error.HTTPError("https://example.test/x", 400, "Bad Request", {},
+                                            io.BytesIO(b'{"statusCode":"404","error":"not_found","message":"Object not found"}'))
+        out = io.StringIO()
+        with mock.patch.object(images.urllib.request, "urlopen", side_effect=err), mock.patch("sys.stdout", out):
+            self.assertIsNone(images.load_stack(["aihub/b/none.png"]))
+        log = out.getvalue()
+        self.assertIn("400", log)
+        self.assertIn("Object not found", log)
+        self.assertIn("https://example.test/storage/figures/aihub/b/none.png", log)
+
     def test_bad_path_returns_none_without_request(self):
         with mock.patch.object(images.urllib.request, "urlopen", side_effect=AssertionError("요청하면 안 됨")):
             self.assertIsNone(images.load_stack(["../secret.png"]))
