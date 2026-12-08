@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.data_source import load_local, load_units
 from app.engine import Pool
-from app.tutor import (Tutor, format_question_md, format_result_md, format_summary_md)
+from app.tutor import (Tutor, break_bogi, format_question_md, format_result_md, format_summary_md)
 
 
 def make_rows():
@@ -98,6 +98,31 @@ class TestTutor(unittest.TestCase):
             self.assertEqual(len(load_local(p, "teacher")), 36)
             self.assertEqual(len(load_local(p, "student")), 1)
         self.assertTrue(any(u["id"] == "M01" for u in load_units()))
+
+
+class BogiBreakTest(unittest.TestCase):
+    """보기 'ㄱ. ㄴ. ㄷ.' 가 한 줄로 붙은 지문을 화면에서 항목마다 줄 바꿈 (2026-12-08 신고)"""
+
+    def test_items_on_own_lines(self):
+        s = r"모두 고른 것은? 보기 ㄱ. $x^{2}=4$ ㄴ. $6(x+3)^{2}=0$ ㄷ. $2 x^{2}+4 x+2=0$ ㄹ. $x^{2}-x+\frac{1}{4}=0$"
+        out = break_bogi(s)
+        self.assertEqual(out.split("  \n"), ["모두 고른 것은? 보기", r"ㄱ. $x^{2}=4$", r"ㄴ. $6(x+3)^{2}=0$",
+                                            r"ㄷ. $2 x^{2}+4 x+2=0$", r"ㄹ. $x^{2}-x+\frac{1}{4}=0$"])
+
+    def test_box_header_and_old_jamo(self):
+        out = break_bogi("몇 개인가?\n\n|보기| ㄱ. $a$ ᄂ. $b$ ㄷ. $c$")
+        self.assertEqual(out, "몇 개인가?\n\n보기  \nㄱ. $a$  \nᄂ. $b$  \nㄷ. $c$")
+
+    def test_untouched_without_first_item(self):
+        for s in ("① ㄱ, ㄴ", "정답은 ㄴ, ㄷ 이다.", r"$ㄱ. x ㄴ. y$", ""):
+            self.assertEqual(break_bogi(s), s)
+
+    def test_question_md_uses_it(self):
+        info = {"stem": "옳은 것은? ㄱ. 가 ㄴ. 나", "is_mc": True, "choices": ["① ㄱ", "② ㄴ"], "multi": False}
+        md = format_question_md(info)
+        self.assertIn("  \nㄱ. 가", md)
+        self.assertIn("  \nㄴ. 나", md)
+        self.assertIn("① ㄱ", md)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # PROJECT_STATUS — 수학 AI 튜터 (math20261127)
 
-작성: 2026-12-07 (KST) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
+작성: 2026-12-07 (KST) · 갱신: 2026-12-08 (오류 신고 처리) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
 새 세션은 이 파일 → `AGENTS.md`(작업 규칙) → `docs/` 순서로 읽으면 됩니다.
 
 ---
@@ -72,7 +72,23 @@ math20261127/
 | `scripts/22_aihub_b_figures.py` | AI Hub B(그림 문항) 선택·보정·그림 자르기 → `aihub_B_sel.jsonl` + `figures/` |
 | `scripts/deploy_hf.ps1` | 커밋된 main 을 그림 파일 없이 HF Space(`space` 원격)에 강제 배포 |
 
-## 5. 최근 수정한 파일 (12/07)
+## 5. 최근 수정한 파일
+
+### 12/08 — 문항 오류 신고 11건 처리 (커밋 전)
+
+- 판정: `data/review/report_triage_20261208.md` (신고 CSV `data/review/question_reports.csv`)
+  - 원문자 정답(② 음의 상관관계) 2건: 로컬 `aihub_A_fixed.jsonl` 은 이미 수정됨 → DB 미반영이 원인
+  - 산점도 그림 없음 8건: 로컬 그림은 모두 있음 → DB·Storage·`FIGURE_BASE_URL` 쪽 확인 필요(사용자)
+  - M16 보기 줄 바꿈 1건: 화면 단계에서 처리(아래)
+- **U** `app/tutor.py`: `break_bogi()` 추가, `break_sentences()` 가 호출 → 보기 `ㄱ. ㄴ. ㄷ.` 을 항목마다 줄 바꿈(학생 풀이·해설·교사/관리자 `md_html` 모두). `|보기|` 머리말은 `보기` 로. 수식 안·`① ㄱ, ㄴ` 은 그대로. 실제 데이터 기준 지문 156개·해설 123개에 적용.
+- **U** `tests/test_tutor.py`: `BogiBreakTest` 4개
+- **U** `app/images.py`: 그림 실패(None)를 캐시에 기억하던 문제 수정 → 실패는 다음 요청 때 다시 시도, 성공만 기억. 요청에 User-Agent 붙임, 실패 시 HF Logs 에 `[그림 실패] 경로: 오류` 출력.
+  - 원인 확인: 신고 8건 qid 를 SQL 로 확인 → B 013133·013134·013135·013138·013156, EBSi h1 2021_03_q12·2023_03_q05·2026_03_q10. DB 의 그림 경로·`SUPABASE_EBSI_COLUMNS=on`·Storage 공개 주소 모두 정상이었음.
+- **A** `tests/test_images.py`: 3개 (실패 미캐시, 성공 캐시·User-Agent, 잘못된 경로)
+- **A** `tools/review/aihub_ov_batch25.py`: A `014560`(보기 ㄹ 에 빠진 `=0`), `014357`(보기 ⑤ ㄹ 중복·옛한글 자모), `014384`(옛한글 자모) → `aihub_A_fixed.jsonl` 재생성 (5555행 유지, 3문항만 변경)
+- **A** `tools/review/aihub_b_ov2.py`: B `013156`(학생 12중 명), `013138`(야원→야윈) → `aihub_B_sel.jsonl` 재생성 (912행 유지, 2문항만 변경). `aihub_b_ov1.py` 다음에 실행.
+
+### 12/07
 
 - `app/main.py`, `app/intent.py`, `app/engine.py`, `tests/test_main_levels.py`, `tests/test_engine.py` (ba036bd): 난이도 일치·빈 카드 숨김·자연어 시작 UI
 - 문서·안내물 (5a64967), `scripts/deploy_hf.ps1` (08f3fc2)
@@ -80,7 +96,7 @@ math20261127/
 
 ## 6. 현재 정상 작동하는 기능 (확인 범위)
 
-- 자체 테스트: `python -m unittest discover -s tests` → **110개 통과** (2026-12-07). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
+- 자체 테스트: `python -m unittest discover -s tests` → **278개 통과** (2026-12-08). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
 - HF Space 배포본: `space/main` = `79c4b93 deploy 2026-12-07 11:11` (12/07 커밋까지 반영된 것으로 보임). 운영 화면의 기능별 동작은 미확인.
 
 ## 7. 해결되지 않은 문제
@@ -90,7 +106,8 @@ math20261127/
    - Gradio 는 출력으로만 쓰이는 입력상자를 읽기 전용으로 만든다(확인: `interactive=None`, 입력으로 받는 이벤트 0개, 버튼 이벤트 0개).
    - 수정 계획은 사용자 승인 대기 중.
 2. `d:\math2026113-_pdf\PROJECT_STATUS.md]` (상위 폴더, 파일 이름 끝에 `]`) — 이전 요청 문구가 저장된 잘못된 파일로 보임. 지우지 않았음(사용자 확인 필요).
-3. 운영 확인이 필요한 항목(미확인): Storage `figures/aihub/b/` 그림 950장 업로드 여부, `db/007_mentoring.sql` 실행 여부(12/04 Codex 기록상 RLS 확인됨), A 세트 23차 보정분 `06 --refresh --with-solution` 반영 여부.
+3. **운영 DB·배포가 로컬 보정본보다 뒤처짐** (12/08 신고로 드러남): 신고된 정답이 원본 `aihub_A.jsonl` 값이고, 산점도 그림이 화면에 안 나옴. 배포된 `/admin/reports.csv` 에 `source_ref` 열이 없어 앱도 예전 버전으로 보임. 확인 SQL·순서는 `data/review/report_triage_20261208.md`.
+4. 운영 확인이 필요한 항목(미확인): Storage `figures/aihub/b/` 그림 950장 업로드 여부, `db/007_mentoring.sql` 실행 여부(12/04 Codex 기록상 RLS 확인됨), A 세트 23차 보정분 `06 --refresh --with-solution` 반영 여부.
 
 ## 8. 앞으로 할 일·계획
 
@@ -112,6 +129,7 @@ math20261127/
 
 ## 10. 다음 작업에서 가장 먼저 할 일
 
+0. **12/08 신고 처리 마무리 (사용자)**: SQL 확인·06 dry-run·07 미리보기(퇴역 0)·Storage 확인은 끝남. 남은 것: ① A·B 06 실제 적재 ② `app/tutor.py`·`app/images.py`·테스트 커밋 → `deploy_hf.ps1` → Space 재시작 ③ 산점도 그림 표시 확인(안 보이면 Space Logs 의 `[그림 실패]` 줄 확인) ④ `/admin/reports` 상태 변경.
 1. **자연어로 시작하기 입력상자 연결** — 사용자 승인 후 `AGENTS.md` 순서대로(테스트 먼저 → `app/main.py` 에서 `intent_query`·`intent_btn` 을 `natural_start` 에 연결 → 전체 테스트 → 커밋 → `deploy_hf.ps1`).
 2. 배포 후 학생 계정으로 확인: 입력 가능 → `확률 문제를 풀고 싶어` → 단원 추천·난이도 카드, `중학교 확률 하 단계부터` → 첫 문제 바로 표시.
 3. 7-3 의 운영 확인 항목 점검.

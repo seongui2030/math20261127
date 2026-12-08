@@ -10,7 +10,8 @@ UNITS = [{"id": "U09", "name": "집합", "level": "high", "areas": ["common"]}]
 
 
 def qs():
-    return [{"id": f"Q{i}", "source": "t", "unit_id": "U09", "difficulty": "low", "qtype": "short_answer",
+    return [{"id": f"Q{i}", "source": "aihub", "source_ref": f"S3_REF_{i}", "unit_id": "U09", "difficulty": "low",
+             "qtype": "short_answer",
              "stem_md": f"문제 {i}", "answer": "777", "solution_md": "해설비밀"} for i in range(8)]
 
 
@@ -118,6 +119,7 @@ class TestSendReport(ReportBase):
         self.assertFalse(snap["answered"])
         self.assertNotIn("777", str(snap))                       # 정답·해설은 스냅숏에 넣지 않음
         self.assertNotIn("해설비밀", str(snap))
+        self.assertEqual((snap["source"], snap["source_ref"]), ("aihub", "S3_REF_" + qid[1:]))   # 원본 번호 (보정용)
         self.assertEqual(len(self.mails), 1)
 
     def test_send_without_kind(self):

@@ -502,7 +502,8 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 return None
             v = public_view(q)
             snap = {"stem": str(v.get("stem_md") or "")[:4000], "choices": list(v.get("choices") or []),
-                    "figure_paths": list(v.get("figure_paths") or []), "answered": False}   # 정답·해설은 넣지 않음
+                    "figure_paths": list(v.get("figure_paths") or []), "answered": False,   # 정답·해설은 넣지 않음
+                    "source": q.get("source") or "", "source_ref": q.get("source_ref") or ""}
             return R.submit_report(store, question_pool, user, qid, f.get("kind"), f.get("note", ""), "stuck", snap,
                                    send=report_send)
         try:
@@ -558,8 +559,21 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 "자동으로 숨겨요. 고친 뒤 '다시 공개'를 누르세요.</p></div>")
         return layout("오류 신고", user, body)
 
+    def origin_of(qid: str, rows: list[dict]) -> tuple[str, str]:
+        """원본 번호 (source, source_ref): 학생 출제 목록의 문항, 없으면 가장 최근 신고 스냅숏(초안·퇴역 문항)."""
+        q = (question_pool.by_id.get(qid) if question_pool is not None else None) or {}
+        if q.get("source_ref"):
+            return str(q.get("source") or ""), str(q["source_ref"])
+        for r in sorted(rows, key=lambda r: str(r.get("created_at") or ""), reverse=True):
+            snap = r.get("snapshot") or {}
+            if snap.get("source_ref"):
+                return str(snap.get("source") or ""), str(snap["source_ref"])
+        return str(q.get("source") or ""), ""
+
     def report_detail(qid: str, rows: list[dict], hidden: set, names: dict) -> str:
         q = question_pool.by_id.get(qid) if question_pool is not None else None
+        source, source_ref = origin_of(qid, rows)
+        origin = ('<p class="muted">출처: ' + esc(source or "?") + " · " + esc(source_ref) + "</p>") if source_ref else ""
         if q:
             choices = "".join('<div class="q-choice">' + md_html(c) + "</div>" for c in (q.get("choices") or []))
             src = ('<p class="muted">' + esc(names.get(q.get("unit_id", ""), q.get("unit_id", ""))) + " · 난이도 " +
@@ -594,7 +608,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                    '상태 <select name="action">' + opts + '</select> <input name="admin_note" maxlength="500" placeholder="관리자 메모" '
                    'value="' + esc(last_note or "") + '"> <button>저장</button></form>')
         return ('<p><a href="/admin/reports">← 신고 목록</a></p><h1>🚩 ' + esc(qid) + " " +
-                ('<span class="bad">🙈 숨김</span>' if is_hidden else '<span class="ok">출제 중</span>') + "</h1>"
+                ('<span class="bad">🙈 숨김</span>' if is_hidden else '<span class="ok">출제 중</span>') + "</h1>" + origin +
                 '<div class="card">' + actions + "</div>"
                 '<div class="card"><h2>문항</h2>' + src + "</div>"
                 '<div class="card scroll"><h2>신고 ' + str(len(rows)) + "건</h2><table><tr><th>시각</th><th>신고자</th><th>유형</th>"
@@ -642,10 +656,13 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         hidden = question_pool.hidden if question_pool is not None else set()
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["qid", "unit_id", "difficulty", "status", "hidden", "reporters", "kinds", "notes", "last_at"])
+        w.writerow(["qid", "source", "source_ref", "unit_id", "difficulty", "status", "hidden", "reporters", "kinds", "notes",
+                    "last_at"])
         for g in R.group_reports(rows):
             q = (question_pool.by_id.get(g["qid"]) if question_pool is not None else None) or {}
-            w.writerow([g["qid"], q.get("unit_id", ""), q.get("difficulty", ""), g["status"], "yes" if g["qid"] in hidden else "no",
+            source, source_ref = origin_of(g["qid"], g["rows"])
+            w.writerow([g["qid"], source, source_ref, q.get("unit_id", ""), q.get("difficulty", ""), g["status"],
+                        "yes" if g["qid"] in hidden else "no",
                         g["reporters"], ";".join(f"{k}:{n}" for k, n in g["kinds"].items()),
                         " / ".join(r["note"] for r in g["rows"] if r.get("note")), g["last_at"]])
         return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",

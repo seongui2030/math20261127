@@ -491,9 +491,11 @@ def on_report_send(kind, note, c):
         return {msg: "⚠️ 어떤 오류인지 먼저 골라 줘."}
     t, qid, sess = T(c), c["shown_qid"], c["st"]["session"]
     answered = sess.pending != qid
-    v = public_view(t.pool.by_id.get(qid) or {})
+    q = t.pool.by_id.get(qid) or {}
+    v = public_view(q)
     snap = {"stem": str(v.get("stem_md") or "")[:4000], "choices": list(v.get("choices") or []),
-            "figure_paths": list(v.get("figure_paths") or []), "answered": answered}   # 정답·해설은 넣지 않음
+            "figure_paths": list(v.get("figure_paths") or []), "answered": answered,   # 정답·해설은 넣지 않음
+            "source": q.get("source") or "", "source_ref": q.get("source_ref") or ""}  # 원본 번호 (보정할 때 찾기용)
     last = next((e for e in reversed(sess.log) if e["qid"] == qid), None) if answered else None
     if last:
         snap.update(correct=bool(last["correct"]), phase=last["phase"])

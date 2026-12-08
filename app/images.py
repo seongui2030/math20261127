@@ -19,25 +19,36 @@ LOCAL_MAP = {"ebsi/h1/": ROOT / "data" / "ebsi" / "figures",
              "aihub/b/": ROOT / "data" / "aihub_normalized" / "figures"}     # AI Hub B 그림 문항 (22_aihub_b_figures.py)
 
 
+UA = {"User-Agent": "math-tutor/1.0"}      # 기본 'Python-urllib' 은 CDN 이 막는 경우가 있어 이름을 붙임
+
+
 @lru_cache(maxsize=512)
-def _load_one(path: str):
+def _fetch(path: str):
+    """그림 한 장. 못 읽으면 예외를 던진다 -> lru_cache 는 예외를 기억하지 않으므로 실패는 다음에 다시 시도된다.
+    (전에는 실패한 None 까지 기억해서, Storage 업로드 전이나 일시 오류 때 한 번 실패한 그림이 Space 재시작 전까지 안 보였음)"""
     from PIL import Image
+    base = os.environ.get("FIGURE_BASE_URL", "").rstrip("/")
+    if base:
+        req = urllib.request.Request(f"{base}/{path}", headers=UA)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return Image.open(io.BytesIO(r.read())).convert("RGB")
+    for prefix, folder in LOCAL_MAP.items():
+        if path.startswith(prefix):
+            f = folder / path[len(prefix):]
+            if f.is_file():
+                return Image.open(f).convert("RGB")
+    raise FileNotFoundError(path)
+
+
+def _load_one(path: str):
     path = (path or "").strip().lstrip("/")
     if not path or ".." in path:
         return None
-    base = os.environ.get("FIGURE_BASE_URL", "").rstrip("/")
     try:
-        if base:
-            with urllib.request.urlopen(f"{base}/{path}", timeout=15) as r:
-                return Image.open(io.BytesIO(r.read())).convert("RGB")
-        for prefix, folder in LOCAL_MAP.items():
-            if path.startswith(prefix):
-                f = folder / path[len(prefix):]
-                if f.is_file():
-                    return Image.open(f).convert("RGB")
-    except Exception:
+        return _fetch(path)
+    except Exception as e:
+        print(f"[그림 실패] {path}: {type(e).__name__} {e}")   # HF Logs 에서 원인 확인용 (주소의 키·토큰 없음)
         return None
-    return None
 
 
 def load_stack(paths) -> object | None:

@@ -733,7 +733,8 @@ class TestQuestionReports(unittest.TestCase):
                 self.store.rows.append({"student_id": uid, "day": TODAY, "unit_id": "U1", "qid": "QSTUCK",
                                         "phase": "retry" if i else "ladder", "level": "low", "correct": False,
                                         "answered_at": TODAY + f"T12:0{i}:00"})
-        self.pool = Pool([{"id": "QSTUCK", "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
+        self.pool = Pool([{"id": "QSTUCK", "source": "aihub", "source_ref": "S3_중등_1_000001", "unit_id": "U1",
+                           "difficulty": "low", "qtype": "short_answer",
                            "stem_md": "문제 본문", "answer": "123456", "solution_md": "해설 비밀"},
                           {"id": "QOTHER", "unit_id": "U1", "difficulty": "low", "qtype": "short_answer",
                            "stem_md": "다른 문제", "answer": "1", "solution_md": "x"}])
@@ -837,6 +838,28 @@ class TestQuestionReports(unittest.TestCase):
         self.assertIn("text/csv", ctype)
         self.assertIn("QSTUCK", r["text"])
         self.assertIn('"메모, 쉼표"', r["text"])
+
+    def test_admin_csv_has_source_ref(self):
+        import csv as _csv
+        self.report(self.s1)
+        # 학생 출제 목록에 없는 문항(교사가 신고한 초안 등): 스냅숏의 원본 번호로 채움
+        self.store.reports.append({"qid": "QDRAFT", "reporter_id": "t1", "reporter_role": "teacher", "kind": "stem",
+                                   "note": "", "screen": "quiz", "status": "new", "admin_note": "",
+                                   "created_at": TODAY + "T13:00",
+                                   "snapshot": {"source": "ebsi", "source_ref": "ebsi_h2_2025_06_12", "stem": "x"}})
+        text = self.get("/admin/reports.csv", self.adm)["text"].lstrip("﻿")
+        rows = {r["qid"]: r for r in _csv.DictReader(text.splitlines())}
+        self.assertEqual(list(rows["QSTUCK"])[:3], ["qid", "source", "source_ref"])
+        self.assertEqual((rows["QSTUCK"]["source"], rows["QSTUCK"]["source_ref"]), ("aihub", "S3_중등_1_000001"))
+        self.assertEqual((rows["QDRAFT"]["source"], rows["QDRAFT"]["source_ref"]), ("ebsi", "ebsi_h2_2025_06_12"))
+
+    def test_report_snapshot_and_detail_show_source(self):
+        self.report(self.s1)
+        snap = self.store.reports[0]["snapshot"]
+        self.assertEqual((snap["source"], snap["source_ref"]), ("aihub", "S3_중등_1_000001"))
+        self.assertNotIn("123456", str(snap))
+        d = self.get("/admin/reports", self.adm, "qid=QSTUCK")["text"]
+        self.assertIn("출처: aihub · S3_중등_1_000001", d)
 
     def test_admin_nav_link(self):
         self.assertIn('href="/admin/reports"', self.get("/admin", self.adm)["text"])

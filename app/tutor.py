@@ -122,13 +122,33 @@ def choice_to_response(selected, multi: bool):
 
 _MATH_SPLIT = re.compile(r"(\$\$.+?\$\$|\$[^$]+\$)", re.S)
 _SENT_END = re.compile(r"(?<=[가-힣)\]])\.\s+(?=\S)")
+# <보기> 항목 'ㄱ. ', 'ㄴ. ' … (한글 호환 자모 ㄱ~ㅇ 과 옛한글 자모 ᄀ~ᄋ 둘 다. 원본에 섞여 있음)
+_BOGI_FIRST = re.compile(r"(?:^|(?<=[\s|(]))[ㄱᄀ]\.\s")
+_BOGI_ITEM = re.compile(r"[ \t]+(?=[ㄱ-ㅇᄀ-ᄋ]\.\s)")
+_BOGI_BOX = re.compile(r"\|\s*보\s*기\s*\|\s*(?=[ㄱᄀ]\.)")
 
 
-def break_sentences(md: str | None) -> str:
-    """문장 끝 마침표 뒤에서 줄을 바꾼다(화면용). 수식($…$) 안과 '20. [출제의도]'·'0.5' 같은 숫자 뒤 점은 건드리지 않음."""
+def break_bogi(md: str | None) -> str:
+    """보기 'ㄱ. … ㄴ. … ㄷ. …' 가 한 줄로 붙어 있으면 항목마다 줄을 바꾼다(화면용, DB 는 그대로).
+    'ㄱ.' 항목이 있는 글에서만 바꾸고, 수식($…$) 안·'① ㄱ, ㄴ' 같은 보기 답(마침표 없음)은 건드리지 않는다.
+    '|보기| ㄱ. …' 처럼 표 칸 모양으로 붙은 머리말은 '보기' 한 줄로 바꾼다(한 줄짜리 표로 깨지지 않게)."""
     if not md:
         return ""
     parts = _MATH_SPLIT.split(md)
+    if not any(_BOGI_FIRST.search(parts[i]) for i in range(0, len(parts), 2)):
+        return md
+    for i in range(0, len(parts), 2):            # 짝수 칸 = 수식 밖 글
+        p = _BOGI_BOX.sub("보기 ", parts[i])
+        parts[i] = _BOGI_ITEM.sub("  \n", p)
+    return "".join(parts)
+
+
+def break_sentences(md: str | None) -> str:
+    """문장 끝 마침표 뒤에서 줄을 바꾼다(화면용). 수식($…$) 안과 '20. [출제의도]'·'0.5' 같은 숫자 뒤 점은 건드리지 않음.
+    보기 'ㄱ. ㄴ. ㄷ.' 항목도 줄을 바꾼다(break_bogi)."""
+    if not md:
+        return ""
+    parts = _MATH_SPLIT.split(break_bogi(md))
     for i in range(0, len(parts), 2):            # 짝수 칸 = 수식 밖 글
         parts[i] = _SENT_END.sub(".  \n", parts[i])
     return "".join(parts)
