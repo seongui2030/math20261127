@@ -58,13 +58,13 @@ end $$;
 --    -> units(단원 1개) + unit_areas(영역 소속, 다대다)
 -- ---------------------------------------------------------------------
 create table if not exists areas (
-  area_id     text primary key,            -- common | math1 | math2 | stats | middle
+  area_id     text primary key,            -- common | math1 | math2 | stats | middle | e3~e6(초등 학년)
   name_ko     text not null unique,
   sort_order  smallint not null
 );
 
 create table if not exists units (
-  unit_id     text primary key,            -- U01~U42(고등), M01~M35(중학교). 바뀌지 않는 식별자
+  unit_id     text primary key,            -- U01~U42(고등), M01~M35(중학교), E01~E48(초등). 바뀌지 않는 식별자
   name_ko     text not null unique,
   keywords    text[] not null default '{}',-- 04_tag_curriculum_meta.py 키워드 (1차 태깅용)
   sort_order  smallint not null
@@ -75,7 +75,7 @@ alter table units add column if not exists level text not null default 'high';
 alter table units add column if not exists pilot boolean not null default false;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'units_level_check') then
-    alter table units add constraint units_level_check check (level in ('high', 'middle'));
+    alter table units add constraint units_level_check check (level in ('high', 'middle', 'elementary'));
   end if;
 end $$;
 

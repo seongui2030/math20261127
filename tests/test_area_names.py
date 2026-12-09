@@ -12,7 +12,8 @@ class TestAreaNames(unittest.TestCase):
     def test_area_names_and_order(self):
         self.assertEqual([(a["id"], a["name"]) for a in load_areas()],
                          [("common", "공통수학"), ("math1", "대수"), ("math2", "미적분Ⅰ"),
-                          ("stats", "확률과 통계"), ("middle", "중학교 복습")])
+                          ("stats", "확률과 통계"), ("middle", "중학교 복습"),
+                          ("e3", "초등 3학년"), ("e4", "초등 4학년"), ("e5", "초등 5학년"), ("e6", "초등 6학년")])
 
     def test_units_keep_area_ids(self):
         units = load_units({f"U{i}" for i in range(21, 37)})

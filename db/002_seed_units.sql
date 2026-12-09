@@ -3,14 +3,22 @@
 -- 실행 순서: 001_schema.sql -> 002_seed_units.sql
 begin;
 
+-- 단원 level 에 초등(elementary) 허용 (이미 만든 DB 도 여러 번 실행해도 안전)
+alter table units drop constraint if exists units_level_check;
+alter table units add constraint units_level_check check (level in ('high', 'middle', 'elementary'));
+
 -- 영역
 insert into areas (area_id, name_ko, sort_order) values ('common', '공통수학', 1) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 insert into areas (area_id, name_ko, sort_order) values ('math1', '대수', 2) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 insert into areas (area_id, name_ko, sort_order) values ('math2', '미적분Ⅰ', 3) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 insert into areas (area_id, name_ko, sort_order) values ('stats', '확률과 통계', 4) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 insert into areas (area_id, name_ko, sort_order) values ('middle', '중학교 복습', 5) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
+insert into areas (area_id, name_ko, sort_order) values ('e3', '초등 3학년', 6) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
+insert into areas (area_id, name_ko, sort_order) values ('e4', '초등 4학년', 7) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
+insert into areas (area_id, name_ko, sort_order) values ('e5', '초등 5학년', 8) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
+insert into areas (area_id, name_ko, sort_order) values ('e6', '초등 6학년', 9) on conflict (area_id) do update set name_ko = excluded.name_ko, sort_order = excluded.sort_order;
 
--- 단원 (level: high=고등, middle=중학교 복습용 / pilot: 시범 운영 범위)
+-- 단원 (level: high=고등, middle=중학교 복습용, elementary=초등 / pilot: 시범 운영 범위)
 insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('U01', '다항식의 연산', 'high', true, array['다항식', 'A+B', 'A-B', '전개', '곱셈 공식', '다항식 계산']::text[], 1) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
 insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('U02', '나머지정리', 'high', true, array['나머지정리', '나누었을 때의 나머지', '나누어떨어지고', '인수정리', '몫은']::text[], 2) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
 insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('U03', '인수분해', 'high', true, array['인수분해']::text[], 3) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
@@ -88,6 +96,54 @@ insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values 
 insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('M33', '상관관계', 'middle', true, '{}'::text[], 75) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
 insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('M34', '경우의 수', 'middle', true, '{}'::text[], 76) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
 insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('M35', '확률', 'middle', true, '{}'::text[], 77) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E01', '덧셈과 뺄셈 (1학기)', 'elementary', true, '{}'::text[], 78) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E02', '평면도형 (1학기)', 'elementary', true, '{}'::text[], 79) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E03', '나눗셈 (1학기)', 'elementary', true, '{}'::text[], 80) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E04', '곱셈 (1학기)', 'elementary', true, '{}'::text[], 81) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E05', '길이와 시간 (1학기)', 'elementary', true, '{}'::text[], 82) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E06', '분수와 소수 (1학기)', 'elementary', true, '{}'::text[], 83) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E07', '곱셈 (2학기)', 'elementary', true, '{}'::text[], 84) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E08', '나눗셈 (2학기)', 'elementary', true, '{}'::text[], 85) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E09', '원 (2학기)', 'elementary', true, '{}'::text[], 86) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E10', '분수 (2학기)', 'elementary', true, '{}'::text[], 87) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E11', '들이와 무게 (2학기)', 'elementary', true, '{}'::text[], 88) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E12', '그림그래프 (2학기)', 'elementary', true, '{}'::text[], 89) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E13', '큰 수 (1학기)', 'elementary', true, '{}'::text[], 90) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E14', '각도 (1학기)', 'elementary', true, '{}'::text[], 91) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E15', '곱셈과 나눗셈 (1학기)', 'elementary', true, '{}'::text[], 92) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E16', '평면도형의 이동 (1학기)', 'elementary', true, '{}'::text[], 93) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E17', '막대그래프 (1학기)', 'elementary', true, '{}'::text[], 94) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E18', '규칙 찾기 (1학기)', 'elementary', true, '{}'::text[], 95) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E19', '분수의 덧셈과 뺄셈 (2학기)', 'elementary', true, '{}'::text[], 96) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E20', '삼각형 (2학기)', 'elementary', true, '{}'::text[], 97) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E21', '소수의 덧셈과 뺄셈 (2학기)', 'elementary', true, '{}'::text[], 98) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E22', '사각형 (2학기)', 'elementary', true, '{}'::text[], 99) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E23', '꺾은선그래프 (2학기)', 'elementary', true, '{}'::text[], 100) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E24', '다각형 (2학기)', 'elementary', true, '{}'::text[], 101) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E25', '자연수의 혼합 계산 (1학기)', 'elementary', true, '{}'::text[], 102) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E26', '약수와 배수 (1학기)', 'elementary', true, '{}'::text[], 103) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E27', '규칙과 대응 (1학기)', 'elementary', true, '{}'::text[], 104) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E28', '약분과 통분 (1학기)', 'elementary', true, '{}'::text[], 105) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E29', '분수의 덧셈과 뺄셈 (1학기)', 'elementary', true, '{}'::text[], 106) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E30', '다각형의 둘레와 넓이 (1학기)', 'elementary', true, '{}'::text[], 107) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E31', '수의 범위와 어림하기 (2학기)', 'elementary', true, '{}'::text[], 108) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E32', '분수의 곱셈 (2학기)', 'elementary', true, '{}'::text[], 109) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E33', '합동과 대칭 (2학기)', 'elementary', true, '{}'::text[], 110) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E34', '소수의 곱셈 (2학기)', 'elementary', true, '{}'::text[], 111) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E35', '직육면체와 정육면체 (2학기)', 'elementary', true, '{}'::text[], 112) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E36', '평균과 가능성 (2학기)', 'elementary', true, '{}'::text[], 113) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E37', '분수의 나눗셈 (1학기)', 'elementary', true, '{}'::text[], 114) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E38', '각기둥과 각뿔 (1학기)', 'elementary', true, '{}'::text[], 115) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E39', '소수의 나눗셈 (1학기)', 'elementary', true, '{}'::text[], 116) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E40', '비와 비율 (1학기)', 'elementary', true, '{}'::text[], 117) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E41', '여러 가지 그래프 (1학기)', 'elementary', true, '{}'::text[], 118) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E42', '직육면체의 부피와 겉넓이 (1학기)', 'elementary', true, '{}'::text[], 119) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E43', '분수의 나눗셈 (2학기)', 'elementary', true, '{}'::text[], 120) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E44', '소수의 나눗셈 (2학기)', 'elementary', true, '{}'::text[], 121) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E45', '공간과 입체 (2학기)', 'elementary', true, '{}'::text[], 122) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E46', '비례식과 비례배분 (2학기)', 'elementary', true, '{}'::text[], 123) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E47', '원의 둘레와 넓이 (2학기)', 'elementary', true, '{}'::text[], 124) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
+insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values ('E48', '원기둥, 원뿔, 구 (2학기)', 'elementary', true, '{}'::text[], 125) on conflict (unit_id) do update set name_ko = excluded.name_ko, level = excluded.level, pilot = excluded.pilot, keywords = excluded.keywords, sort_order = excluded.sort_order;
 
 -- 영역 소속 (순열과 조합은 공통수학과 확률과 통계 두 영역)
 delete from unit_areas;
@@ -169,6 +225,54 @@ insert into unit_areas (unit_id, area_id, sort_order) values ('M32', 'middle', 3
 insert into unit_areas (unit_id, area_id, sort_order) values ('M33', 'middle', 33);
 insert into unit_areas (unit_id, area_id, sort_order) values ('M34', 'middle', 34);
 insert into unit_areas (unit_id, area_id, sort_order) values ('M35', 'middle', 35);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E01', 'e3', 1);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E02', 'e3', 2);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E03', 'e3', 3);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E04', 'e3', 4);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E05', 'e3', 5);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E06', 'e3', 6);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E07', 'e3', 7);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E08', 'e3', 8);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E09', 'e3', 9);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E10', 'e3', 10);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E11', 'e3', 11);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E12', 'e3', 12);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E13', 'e4', 1);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E14', 'e4', 2);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E15', 'e4', 3);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E16', 'e4', 4);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E17', 'e4', 5);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E18', 'e4', 6);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E19', 'e4', 7);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E20', 'e4', 8);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E21', 'e4', 9);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E22', 'e4', 10);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E23', 'e4', 11);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E24', 'e4', 12);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E25', 'e5', 1);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E26', 'e5', 2);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E27', 'e5', 3);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E28', 'e5', 4);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E29', 'e5', 5);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E30', 'e5', 6);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E31', 'e5', 7);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E32', 'e5', 8);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E33', 'e5', 9);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E34', 'e5', 10);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E35', 'e5', 11);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E36', 'e5', 12);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E37', 'e6', 1);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E38', 'e6', 2);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E39', 'e6', 3);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E40', 'e6', 4);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E41', 'e6', 5);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E42', 'e6', 6);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E43', 'e6', 7);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E44', 'e6', 8);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E45', 'e6', 9);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E46', 'e6', 10);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E47', 'e6', 11);
+insert into unit_areas (unit_id, area_id, sort_order) values ('E48', 'e6', 12);
 
 -- 선수단원 관계
 delete from unit_prerequisites;
@@ -280,14 +384,17 @@ insert into unit_prerequisites (unit_id, prerequisite_id) values ('M35', 'M04');
 
 -- 적재 결과 점검
 do $$ begin
-  if (select count(*) from units) <> 77 then
-    raise exception 'units 개수가 77개가 아닙니다';
+  if (select count(*) from units) <> 125 then
+    raise exception 'units 개수가 125개가 아닙니다';
   end if;
   if (select count(*) from units where level = 'high') <> 42 then
     raise exception '고등 단원이 42개가 아닙니다';
   end if;
   if (select count(*) from units where level = 'middle') <> 35 then
     raise exception '중학교 단원이 35개가 아닙니다';
+  end if;
+  if (select count(*) from units where level = 'elementary') <> 48 then
+    raise exception '초등 단원이 48개가 아닙니다';
   end if;
   if (select count(*) from unit_areas where area_id = 'stats') <> 7 then
     raise exception '확률과 통계 단원이 7개가 아닙니다';

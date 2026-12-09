@@ -41,6 +41,220 @@ LABEL = re.compile(rf"^\s*[{C}]\s*")
 STEM_NO = re.compile(r"^\s*(?:\d{1,3}(?:-\d)?|\$\d-\d\$)\.?\s+(?=(?:다음|아래|위|오른쪽|왼쪽|그림|표)\S*)")
 
 
+# ---- --strict (초등): 의심 문항은 고치지 않고 넉넉히 뺀다 (해설은 100% 정확해야 함) ----
+SYMBOL_LABEL = re.compile(r"^\s*([㉠-㉧])\s+(\S.*)$")
+STRICT_STEM_NO = re.compile(r"^\s*\d{1,3}\.\s+(?=[가-힣(\[$])")          # '46. 연우네 학교 …' 의 원본 번호
+_UNIT_TAIL = re.compile(r"(?:\\mathrm\{~?[^}]*\}|개|명|cm|mm|km|m|mL|L|kg|g|t|°|\^\{\\circ\}|장|원|권|자루|시간|분|초"
+                        r"|번|배|살|쪽|%|\s)+$")
+_BROKEN_CHOICE = re.compile(r"^[①-⑤]\s*\}|\\\\\s*\\text\s*\{\s*$|\\end\{array\}\$?\s*$")
+_MATH_SPAN = re.compile(r"\$[^$]+\$|\\\[.*?\\\]", re.S)
+# S5 깨진 글자: ㄱ·ㄴ 이 \neg·\llcorner 로, ㉡ 이 Ⓛ 로 인식된 것 / 수식 안 HTML 기호 / 숫자 1 이 영문 I 로 인식된 것('I75개')
+_BAD_GLYPH = re.compile(r"\\neg|\\llcorner|\\lrcorner|[Ⓐ-ⓩ]")
+_LATIN_I_DIGIT = re.compile(r"(?<![A-Za-z\\])I\d")
+_ENDS_WITH_OP = re.compile(r"(?:[-+=×÷]|\\div|\\times)\s*\$\s*$")
+
+
+def _numbers(text: str) -> list[str]:
+    return re.findall(r"\d+(?:\.\d+)?", text)
+
+
+# ---- S9 해설 속 등식 검산: 'a = b = c' 를 분수로 계산해 서로 다르면 해설이 틀린 것 ----
+_TOK = re.compile(r"\s*(\\frac|\\times|\\div|×|÷|\d+(?:\.\d+)?|[-+(){}])")
+
+
+def eval_latex(expr: str):
+    """초등 계산식(정수·소수·분수·대분수·+ - × ÷ 괄호)만 Fraction 으로 계산. 그 밖의 글자가 있으면 None."""
+    from fractions import Fraction
+    s = re.sub(r"\\left|\\right|\\,|\\;|\\!|\\quad", " ", expr).replace("−", "-").strip()
+    toks, i = [], 0
+    while i < len(s):
+        if s[i].isspace():
+            i += 1
+            continue
+        m = _TOK.match(s, i)
+        if not m:
+            return None
+        toks.append(m.group(1))
+        i = m.end()
+    if not toks:
+        return None
+    pos = 0
+
+    def peek():
+        return toks[pos] if pos < len(toks) else None
+
+    def take(t=None):
+        nonlocal pos
+        tok = peek()
+        if tok is None or (t is not None and tok != t):
+            raise ValueError
+        pos += 1
+        return tok
+
+    def group():
+        take("{")
+        v = expr_()
+        take("}")
+        return v
+
+    def atom():
+        tok = peek()
+        if tok == "\\frac":
+            take()
+            return group() / group()
+        if tok == "(":
+            take()
+            v = expr_()
+            take(")")
+            return v
+        if tok == "{":
+            return group()
+        if tok and re.fullmatch(r"\d+(?:\.\d+)?", tok):
+            take()
+            v = Fraction(tok)
+            if peek() == "\\frac":                     # 대분수 '2 \frac{3}{7}'
+                take()
+                v += group() / group()
+            return v
+        raise ValueError
+
+    def unary():
+        if peek() == "-":
+            take()
+            return -unary()
+        return atom()
+
+    def term():
+        v = unary()
+        while peek() in ("\\times", "×", "\\div", "÷"):
+            op = take()
+            w = unary()
+            v = v * w if op in ("\\times", "×") else v / w
+        return v
+
+    def expr_():
+        v = term()
+        while peek() in ("+", "-"):
+            op = take()
+            w = term()
+            v = v + w if op == "+" else v - w
+        return v
+
+    try:
+        v = expr_()
+        return v if pos == len(toks) else None
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def wrong_equality(sol: str) -> str | None:
+    """해설의 수식마다 '=' 로 이어진 칸을 계산해 값이 다른 칸이 있으면 그 수식을 돌려준다."""
+    for m in _MATH_SPAN.findall(sol):
+        body = m.strip("$").removeprefix("\\[").removesuffix("\\]")
+        body = re.sub(r"\\(?:begin|end)\{[^}]*\}(?:\{[^}]*\})?", " ", body).replace("&", " ")
+        # 줄(\\)마다 다른 식. 단 '= …' 로 시작하는 줄은 앞 줄 등식의 이어짐
+        lines: list[str] = []
+        for ln in body.split("\\\\"):
+            if lines and ln.strip().startswith("="):
+                lines[-1] += " " + ln
+            else:
+                lines.append(ln)
+        for ln in lines:
+            for chain in _CHAIN_SEP.split(ln):
+                vals = [eval_latex(p) for p in chain.split("=")]
+                for a, b in zip(vals, vals[1:]):          # 이웃한 두 칸이 모두 계산되는데 값이 다르면 오류
+                    if a is not None and b is not None and a != b:
+                        return chain.strip()
+    return None
+
+
+_CHAIN_SEP = re.compile(r",|;|\\Rightarrow|\\rightarrow|\\therefore|\\qquad|\\quad|\\lt|\\gt|\\leq?|\\geq?|\\neq|\\cdot(?!s)"
+                        r"|[<>≠≤≥]|\\text\s*\{[^}]*\}")   # \cdots 는 나머지('15 \cdots 5')라 끊지 않음 -> 계산 불가로 건너뜀
+
+
+def _strict_norm(s: str) -> str:
+    """해설 속 정답 찾기용: 공백·$·중괄호·간격 명령·단위 글꼴 표기를 지워 '7 \\mathrm{~L}' 과 '7L' 을 같게 본다."""
+    s = re.sub(r"\\(?:left|right|quad|qquad|,|;|!)", "", s or "")
+    s = re.sub(r"\\mathrm\{~?([^}]*)\}", r"\1", s)
+    s = s.replace("\\dfrac", "\\frac").replace("\\tfrac", "\\frac").replace("~", "")
+    return re.sub(r"[\s${}]", "", s)
+
+
+def strict_check(r: dict) -> str | None:
+    """초등 자동 점검. 문제가 있으면 제외 사유(S1~S4), 없으면 None.
+    S1 해설 없음 / S2 지문·보기·해설의 $ 짝이 안 맞음(화면에서 수식이 깨짐) /
+    S3 주관식 정답이 해설에 나오지 않음(해설이 다른 소문항을 풀었거나, 틀렸거나, 답을 말하지 않음).
+       숫자 정답은 단위 표기를 지운 값, 기호·낱말 정답('㉠, ㉤', '야구')은 쉼표로 나눈 조각이 모두 해설에 있어야 함 /
+    S4 보기에 수식 찌꺼기"""
+    sol = (r.get("solution_md") or "").strip()
+    if not sol:
+        return "S1 해설 없음"
+    for name, text in [("지문", r.get("stem_md") or ""), ("해설", sol)] + [("보기", c) for c in r.get("choices") or []]:
+        if text.replace("\\$", "").count("$") % 2:
+            return f"S2 {name}의 $ 짝이 안 맞음"
+    if "\\begin" in str(r.get("answer") or ""):
+        return "S8 정답이 여러 줄 수식"
+    if r.get("qtype") == "short_answer":
+        ans = str(r.get("answer") or "")
+        nsol = _strict_norm(sol)
+        core = _strict_norm(_UNIT_TAIL.sub("", SYMBOL_LABEL.sub(r"\2", ans)))
+        if re.search(r"\d", core):
+            ok = core in nsol
+        else:
+            pieces = [_strict_norm(p) for p in re.split(r"[,，]", ans)]
+            ok = all(p in nsol for p in pieces if p)
+        if not ok:
+            return "S3 정답이 해설에 나오지 않음"
+    if any(_BROKEN_CHOICE.search(c) and "\\begin" not in c for c in r.get("choices") or []):
+        return "S4 보기에 수식 찌꺼기"
+    stem = r.get("stem_md") or ""
+    texts = [stem, sol] + list(r.get("choices") or [])
+    if any(_BAD_GLYPH.search(t) or _LATIN_I_DIGIT.search(t) for t in texts) \
+            or any("&" in m for t in texts for m in _MATH_SPAN.findall(t)):
+        return "S5 깨진 글자(인식 오류)"
+    if _ENDS_WITH_OP.search(stem.rstrip()):
+        return "S6 지문 수식이 연산자로 끝남(기호 빠짐)"
+    stem_nums = [n for m in _MATH_SPAN.findall(stem) for n in _numbers(m)]
+    big = [n for n in stem_nums if len(n) >= 2] or stem_nums
+    sol_nums = set(_numbers(sol))
+    if big and not any(n in sol_nums for n in big):
+        return "S7 지문의 수가 해설에 하나도 없음(다른 문제의 해설)"
+    needs_fig = bool((r.get("source_meta") or {}).get("needs_figure"))
+    if (r.get("qtype") == "short_answer" and "다음" in stem and not needs_fig
+            and not _MATH_SPAN.search(stem) and "|" not in stem and "<table" not in stem):
+        return "S7 '다음 …' 문항인데 지문에 자료가 없음"
+    if wrong_equality(sol):
+        return "S9 해설 속 등식의 값이 서로 다름(계산 오류)"
+    return None
+
+
+def rule_symbol_answer(r: dict) -> bool:
+    """R7 (--strict) 주관식 정답 정리.
+    끝에 남은 쉼표('이등변삼각형,')를 지우고, '㉡ 11 \\frac{1}{3}' 처럼 기호와 값이 함께 있으면 기호만·값만 써도 맞게 허용 답에 더한다."""
+    if r.get("qtype") != "short_answer":
+        return False
+    changed = False
+    ans = str(r.get("answer") or "")
+    if re.search(r"[,，]\s*$", ans):
+        r["answer"] = re.sub(r"[,，]\s*$", "", ans)
+        r["accepted_answers"] = list(dict.fromkeys([r["answer"], r["answer"].replace(" ", "")] +
+                                                   [re.sub(r"[,，]\s*$", "", x) for x in r.get("accepted_answers") or []]))
+        changed = True
+    num = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([가-힣]{1,3}|%)\s*", str(r.get("answer") or ""))
+    if num and num.group(1) not in (r.get("accepted_answers") or []):      # '36상자' -> '36' 도 정답 (단위 생략)
+        r["accepted_answers"] = list(r.get("accepted_answers") or []) + [num.group(1)]
+        changed = True
+    m = SYMBOL_LABEL.match(str(r.get("answer") or ""))
+    if not m:
+        return changed
+    acc = list(r.get("accepted_answers") or [])
+    for extra in (m.group(1), m.group(2).strip(), m.group(2).replace(" ", "")):
+        if extra and extra not in acc:
+            acc.append(extra)
+    r["accepted_answers"] = acc
+    return True
+
+
 def load_overrides():
     ov = {}
     if OV.exists():
@@ -152,9 +366,16 @@ def rule_sa_to_mc(r) -> str | None:
 
 
 def main():
+    global SRC, OUT, OV
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", choices=["sub"])
+    ap.add_argument("--src", type=Path, default=SRC, help="04 정제 결과 (기본: 중·고등 aihub_A.jsonl)")
+    ap.add_argument("--out", type=Path, default=OUT, help="보정 결과 (제외 목록은 같은 폴더 aihub_excluded.jsonl)")
+    ap.add_argument("--ov", type=Path, default=OV, help="손 보정 덮어쓰기 파일 (없으면 건너뜀)")
+    ap.add_argument("--strict", action="store_true",
+                    help="초등용: S1~S4 자동 점검에 걸리면 제외, R7 기호 정답 허용, 원본 번호('46. ') 제거")
     a = ap.parse_args()
+    SRC, OUT, OV = a.src, a.out, a.ov
     ov = load_overrides()
     rows = [json.loads(l) for l in open(SRC, encoding="utf-8")]
     cnt, out, listed, excluded = Counter(), [], [], []
@@ -212,6 +433,15 @@ def main():
                 r[k] = o[k]
                 fix.append("ov_" + k)
                 cnt["ov_" + k] += 1
+        if a.strict:
+            if "stem_md" not in o:
+                new_stem = STRICT_STEM_NO.sub("", r["stem_md"], count=1)
+                if new_stem != r["stem_md"]:
+                    r["stem_md"] = new_stem
+                    fix.append("R6b_stem_number"); cnt["R6b_stem_number"] += 1
+            if rule_symbol_answer(r):
+                fix.append("R7_symbol_answer"); cnt["R7_symbol_answer"] += 1
+            auto_ex = auto_ex or strict_check(r)
         if fix:
             r["source_meta"] = {**(r.get("source_meta") or {}), "fix": fix, "fix_note": o.get("note", "")}
         if o.get("include"):

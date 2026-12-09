@@ -52,9 +52,10 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[1]
-PATTERNS = ("TL_*.zip", "VL_*.zip")
+PATTERNS = ("TL_*.zip", "VL_*.zip", "TL_*.zip.part0", "VL_*.zip.part0")   # AI Hub 다운로드는 .zip.part0 이름(통째 zip)
 
 GRADE_CODE = {
+    ("초등학교", "3학년"): "e3", ("초등학교", "4학년"): "e4", ("초등학교", "5학년"): "e5", ("초등학교", "6학년"): "e6",
     ("중학교", "1학년"): "m1", ("중학교", "2학년"): "m2", ("중학교", "3학년"): "m3",
     ("고등학교", "1학년"): "h1",
 }
@@ -393,6 +394,15 @@ def load_unit_map(path: Path) -> dict[str, dict[str, dict[str, str]]]:
             "2015": {r["code_2015_primary"]: r for r in rows if r.get("code_2015_primary")}}
 
 
+def load_elem_map(path: Path) -> dict[tuple[str, str, str], dict[str, str]]:
+    """초등 대응표 (configs/elementary_unit_map.csv): (학년 코드, 학기, 2022 코드) -> 행.
+    초등은 같은 성취기준이 여러 학기 단원에 나오므로 학년·학기까지 열쇠로 쓴다 (scripts/23_elementary_units.py 가 만듦)."""
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return {(r["grade_code"], r["semester"], r["code_2022"]): r for r in csv.DictReader(f)}
+
+
 def normalize_one(data: dict, origin: dict, unit_map: dict, stats: Counter, html_dump: list | None = None):
     raw = data.get("raw_data_info") or {}
     src = data.get("source_data_info") or {}
@@ -410,7 +420,10 @@ def normalize_one(data: dict, origin: dict, unit_map: dict, stats: Counter, html
     codes22 = CODE_RE.findall(s2022)
     # 2022 개정 교육과정 기준을 우선 사용하고, 2022 코드가 비었거나 표에 없을 때만 2015 코드로 보충한다
     um, unit_basis = None, None
-    if codes22 and unit_map.get("2022", {}).get(codes22[0]):
+    if gcode.startswith("e"):            # 초등: (학년, 학기, 코드) 로만 찾는다 (중·고 표의 코드와 섞지 않음)
+        um = unit_map.get("elem", {}).get((gcode, str(raw.get("semester")), codes22[0] if codes22 else ""))
+        unit_basis = "elementary" if um else None
+    elif codes22 and unit_map.get("2022", {}).get(codes22[0]):
         um, unit_basis = unit_map["2022"][codes22[0]], "2022"
     elif codes and unit_map.get("2015", {}).get(codes[0]):
         um, unit_basis = unit_map["2015"][codes[0]], "2015_fallback"
@@ -622,9 +635,12 @@ def read_json(raw: bytes) -> dict | None:
     return None
 
 
-def iter_label_files(root: Path, limit: int | None):
+def iter_label_files(root: Path, limit: int | None, school: str | None = None):
+    """root 아래 라벨 zip 안의 JSON 을 하나씩. school(예: '초등학교')을 주면 zip 이름에 그 글자가 든 것만 읽는다."""
     n = 0
     zips = sorted({p for pat in PATTERNS for p in root.rglob(pat)})
+    if school:
+        zips = [z for z in zips if school in z.name]
     for zpath in zips:
         split = "training" if zpath.name.upper().startswith("TL_") else "validation"
         with zipfile.ZipFile(zpath) as zf:
@@ -648,7 +664,7 @@ def load_all_units(path: Path) -> list[tuple[str, str]]:
     if not path.exists():
         return []
     text = path.read_text(encoding="utf-8")
-    ids = re.findall(r"^\s*-\s*id:\s*([UM]\d+)", text, re.M)
+    ids = re.findall(r"^\s*-\s*id:\s*([UME]\d+)", text, re.M)
     names = re.findall(r'^\s*name:\s*"([^"]+)"', text, re.M)
     return list(zip(ids, names)) if ids and len(ids) == len(names) else []
 
@@ -659,6 +675,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "aihub_normalized")
     ap.add_argument("--unit-map", type=Path, default=ROOT / "configs" / "standard_unit_map.csv")
     ap.add_argument("--units-yaml", type=Path, default=ROOT / "configs" / "curriculum_units.yaml")
+    ap.add_argument("--elem-map", type=Path, default=ROOT / "configs" / "elementary_unit_map.csv",
+                    help="초등 (학년, 학기, 성취기준) -> 단원 대응표")
+    ap.add_argument("--school", help="이 학교급 zip 만 읽기 (예: 초등학교). 출력 폴더를 따로 주세요(--out)")
     ap.add_argument("--limit", type=int, help="맛보기: 앞에서 이 개수만 처리")
     ap.add_argument("--inspect", nargs="+", metavar="SOURCE_REF", help="문항 이름(예: S3_중등_1_000005)의 원본 상자 구조를 출력하고 끝냄")
     ap.add_argument("--dump-tables", type=int, default=0, help="표가 든 원본 N개를 tables_dump.jsonl 로 저장(변환 확인용)")
@@ -685,7 +704,10 @@ def main() -> None:
         print(f"[경고] {a.unit_map} 에 code_2022_primary 열이 없습니다. 새 standard_unit_map.csv 로 덮어쓰세요. "
               "(지금은 모든 문항이 2015 코드로만 단원이 정해집니다)")
     if not unit_map:
-        print(f"[알림] {a.unit_map} 를 읽지 못했습니다. 모든 문항의 unit_id 가 비게 됩니다.")
+        print(f"[알림] {a.unit_map} 를 읽지 못했습니다. 중·고등 문항의 unit_id 가 비게 됩니다.")
+    unit_map["elem"] = load_elem_map(a.elem_map)
+    if a.school == "초등학교" and not unit_map["elem"]:
+        print(f"[알림] {a.elem_map} 를 읽지 못했습니다. 초등 문항의 unit_id 가 비게 됩니다 (23_elementary_units.py 먼저).")
     a.out.mkdir(parents=True, exist_ok=True)
 
     stats, tier_count = Counter(), Counter()
@@ -698,7 +720,7 @@ def main() -> None:
     files = {t: (a.out / f"aihub_{t}.jsonl").open("w", encoding="utf-8") for t in ("A", "B", "C")}
     total = 0
     try:
-        for data, origin in iter_label_files(a.root, a.limit):
+        for data, origin in iter_label_files(a.root, a.limit, a.school):
             total += 1
             if total % 2000 == 0:
                 print(f"  ... {total}개 처리")

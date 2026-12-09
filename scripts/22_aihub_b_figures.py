@@ -58,8 +58,9 @@ def open_zip(name: str, cache: dict):
     return cache[name]
 
 
-def apply_rules(r: dict, o: dict, cnt: Counter) -> str | None:
-    """21_aihub_fix.py 와 같은 순서로 규칙을 적용. 빼야 하면 사유를 돌려준다."""
+def apply_rules(r: dict, o: dict, cnt: Counter, strict: bool = False) -> str | None:
+    """21_aihub_fix.py 와 같은 순서로 규칙을 적용. 빼야 하면 사유를 돌려준다.
+    strict(초등): 21 --strict 와 같은 원본 번호 제거·R7 기호 정답·S1~S4 점검까지."""
     C = fix21.C
     conv = fix21.rule_sa_to_mc(r)
     if conv == "nomatch":
@@ -99,15 +100,29 @@ def apply_rules(r: dict, o: dict, cnt: Counter) -> str | None:
         if k in o:
             r[k] = o[k]
             cnt["ov_" + k] += 1
+    if strict:
+        if "stem_md" not in o:
+            ns = fix21.STRICT_STEM_NO.sub("", r["stem_md"], count=1)
+            if ns != r["stem_md"]:
+                r["stem_md"] = ns
+                cnt["R6b_stem_number"] += 1
+        cnt["R7_symbol_answer"] += fix21.rule_symbol_answer(r)
+        return fix21.strict_check(r)
     return None
 
 
 def main():
+    global SRC, OUT, OV
     ap = argparse.ArgumentParser()
-    ap.add_argument("--units", default=UNITS)
+    ap.add_argument("--units", default=UNITS, help="쉼표로 단원 id. 'all' 이면 단원 제한 없음 (초등은 all)")
     ap.add_argument("--no-figures", action="store_true", help="그림을 다시 자르지 않음(이미 있으면)")
+    ap.add_argument("--src", type=Path, default=SRC, help="04 의 B 등급 (기본: 중·고등 aihub_B.jsonl)")
+    ap.add_argument("--out", type=Path, default=OUT, help="결과 (제외 목록은 같은 폴더 aihub_B_sel_excluded.jsonl)")
+    ap.add_argument("--ov", type=Path, default=OV, help="손 보정 덮어쓰기 파일")
+    ap.add_argument("--strict", action="store_true", help="초등용 자동 점검(21 --strict 와 같음)")
     a = ap.parse_args()
-    units = set(a.units.split(","))
+    SRC, OUT, OV = a.src, a.out, a.ov
+    units = None if a.units == "all" else set(a.units.split(","))
     ov = {}
     if OV.exists():
         for line in open(OV, encoding="utf-8"):
@@ -118,18 +133,20 @@ def main():
     zips, out, excluded, cnt = {}, [], [], Counter()
     for line in open(SRC, encoding="utf-8"):
         r = json.loads(line)
-        if r.get("unit_id") not in units:
+        if units is not None and r.get("unit_id") not in units:
             continue
         m = r.get("source_meta") or {}
         o = ov.get(r["source_ref"], {})
         why = o.get("exclude")
         boxes = m.get("figure_boxes") or []
         if not why:
-            why = next((SKIP_FLAGS[f] for f in m.get("flags", []) if f in SKIP_FLAGS), None)
+            # 초등(--strict)은 '보기 상자 없는 객관식'(정답이 ㉠·낱말인 고르기 문항)을 주관식으로 살린다. 대신 S1~S4 점검을 받음
+            skip = {k: v for k, v in SKIP_FLAGS.items() if not (a.strict and k == "mc_without_choices")}
+            why = next((skip[f] for f in m.get("flags", []) if f in skip), None)
         if not why and (not boxes or any(b.get("class") != "문항(이미지)" for b in boxes)):
             why = "그림 상자가 문제 쪽이 아님(정답·보기 그림)" if boxes else "그림 상자 없음"
         if not why and not o.get("include"):
-            why = apply_rules(r, o, cnt)
+            why = apply_rules(r, o, cnt, a.strict)
         if not why and r["qtype"] == "multiple_choice":
             ch = r.get("choices") or []
             ans = [x for x in str(r.get("answer")).split(",") if x.strip()]
@@ -182,7 +199,7 @@ def main():
     print(f"남김 {len(out)} / 뺌 {len(excluded)} -> {OUT}")
     print("보정·제외:", dict(cnt))
     print("빠진 사유:", dict(Counter(e["reason"] for e in excluded)))
-    for u in sorted(units):
+    for u in sorted(units if units is not None else {r["unit_id"] for r in out}):
         print(f"  {u}: 하 {per[(u, 'low')]} 중 {per[(u, 'mid')]} 상 {per[(u, 'high')]}")
 
 

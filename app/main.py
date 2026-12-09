@@ -57,7 +57,8 @@ LATEX = [{"left": "$$", "right": "$$", "display": True}, {"left": "$", "right": 
          {"left": "\\[", "right": "\\]", "display": True}, {"left": "\\(", "right": "\\)", "display": False}]
 CIRCLED = "①②③④⑤"
 LEVEL_CARD = {"low": "🌱 하\n기본부터 차근차근", "mid": "🌿 중\n조금 더 생각해 보기", "high": "🌳 상\n도전해 볼까?"}
-AREA_ICON = {"common": "📘", "math1": "📗", "math2": "📙", "stats": "🎲", "middle": "🧩"}
+AREA_ICON = {"common": "📘", "math1": "📗", "math2": "📙", "stats": "🎲", "middle": "🧩",
+             "e3": "🌱", "e4": "🌿", "e5": "🌳", "e6": "🍎"}
 # 수학 기호 버튼: (버튼 글자, 답 칸에 붙일 글자). 채점 전에 engine.to_latex() 가 LaTeX 로 바꾼다.
 #  '선분'·'순환점'은 앞에 친 글자 위에 붙는다: A → 선분 → B → 선분 = A̅B̅,  0.1 → 순환점 = 0.1̇
 #  6행 5열 순서(왼쪽→오른쪽, 위→아래). 마지막 칸(6행 5열)은 '모두 지우기', 그 아래에 '한 글자 지우기'를 따로 둔다.

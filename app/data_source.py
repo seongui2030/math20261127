@@ -20,7 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 _AIHUB = ROOT / "data" / "aihub_normalized"
 _AIHUB_A = _AIHUB / "aihub_A_fixed.jsonl" if (_AIHUB / "aihub_A_fixed.jsonl").exists() else _AIHUB / "aihub_A.jsonl"
+_ELEM = ROOT / "data" / "aihub_elementary"            # 초등 3~6학년 (21·22 --strict 결과)
 DEFAULT_LOCAL = ",".join(str(p) for p in [_AIHUB_A, _AIHUB / "aihub_B_sel.jsonl",
+                                          _ELEM / "elementary_A_fixed.jsonl", _ELEM / "elementary_B_sel.jsonl",
                                           *(ROOT / "data" / "ebsi" / "load" / f"ebsi_h{g}.jsonl" for g in (1, 2, 3))]
                          if p == _AIHUB_A or p.exists())
 UNITS_YAML = ROOT / "configs" / "curriculum_units.yaml"

@@ -74,6 +74,22 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/09 — 초등 3~6학년 추가 (커밋 전, DB 반영은 사용자)
+
+- 결과: AI Hub 초등 8,052문항 → **3,381문항**(글자 A 1,571 + 그림 B 1,810, 그림 1,985장). 영역 4개(초등 3~6학년), 단원 48개 E01~E48 '이름 (n학기)'. 47개 단원 카드 표시(E10 분수(2학기)는 6문항이라 숨김). 난이도 대부분 하.
+- 검증: 샘플 140문항 직접 풀이(1차 80 → 결함 ~10% → 점검 S5~S9 추가, 2차 40 → 해설 계산 오류 1 → S9 등식 검산, 3차 20 → 결함 0). 전 문항 정답 자기 채점 통과, 숫자+단위 정답은 숫자만 써도 정답.
+- **A** `scripts/23_elementary_units.py`: docs/초등_단원목록_2022.md → YAML 초등 구역 + `configs/elementary_unit_map.csv`((학년, 학기, 2022 성취기준) → 단원, 109줄, medium 4)
+- **A** `configs/elementary_unit_map.csv`, `tests/test_elementary.py`(36개)
+- **M** `configs/curriculum_units.yaml`: 영역 e3~e6, 단원 E01~E48 (자동 생성 구역)
+- **M** `scripts/04_normalize_aihub.py`: 초등 학년 코드, `.zip.part0`, `--school`, `--elem-map`, 단원 id 정규식 E
+- **M** `scripts/21_aihub_fix.py`: `--src/--out/--ov`, `--strict`(초등): S1 해설 없음, S2 $ 짝, S3 정답이 해설에 없음, S4 보기 찌꺼기, S5 깨진 글자, S6 연산자로 끝난 지문, S7 지문 수가 해설에 없음/자료 없음, S8 여러 줄 정답, S9 해설 등식 검산(`eval_latex`·`wrong_equality`), R6b 원본 번호, R7 정답 정리(끝 쉼표·기호 정답·숫자만). 중·고등(기본 실행) 결과는 바이트 단위로 동일 확인.
+- **M** `scripts/22_aihub_b_figures.py`: 같은 인자 + `--units all`, `--strict`(보기 없는 객관식 살림 + S1~S9). 중·고등 결과 동일 확인.
+- **M** `scripts/07_retire_missing.py`: `retire_targets` — **주어진 파일의 학년만 퇴역 대상**(A·B 만 줘도 초등은 안전)
+- **M** `scripts/gen_seed_units.py` → `db/002_seed_units.sql` 재생성(units_level_check 에 elementary, 단원 125개), `db/001_schema.sql` 제약
+- **M** `app/data_source.py`(DEFAULT_LOCAL 에 초등 2파일), `app/main.py`(영역 아이콘), `tests/test_area_names.py`
+- 데이터(git 제외): `data/aihub_elementary/`(aihub_A/B/C, elementary_A_fixed, elementary_B_sel, 제외 목록), `data/aihub_normalized/figures/e3~e6_*.png`
+- 재생성 순서: `23_elementary_units.py --count` → `04 --root <AIHub 1.데이터> --school 초등학교 --out data/aihub_elementary` → `21 --strict --src …/aihub_A.jsonl --out …/elementary_A_fixed.jsonl --ov …/review/elementary_overrides.jsonl` → `22 --strict --units all --src …/aihub_B.jsonl --out …/elementary_B_sel.jsonl --ov …/review/elementary_b_overrides.jsonl`
+
 ### 12/08 — 문항 오류 신고 11건 처리 (커밋 전)
 
 - 판정: `data/review/report_triage_20261208.md` (신고 CSV `data/review/question_reports.csv`)
@@ -98,22 +114,20 @@ math20261127/
 
 ## 6. 현재 정상 작동하는 기능 (확인 범위)
 
-- 자체 테스트: `python -m unittest discover -s tests` → **282개 통과** (2026-12-08). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
+- 자체 테스트: `python -m unittest discover -s tests` → **317개 통과** (2026-12-09). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
 - HF Space 배포본: `space/main` = `79c4b93 deploy 2026-12-07 11:11` (12/07 커밋까지 반영된 것으로 보임). 운영 화면의 기능별 동작은 미확인.
 
 ## 7. 해결되지 않은 문제
 
-1. **자연어로 시작하기 입력상자가 학생 화면에서 입력되지 않음** (사용자 보고, 원인 확인됨)
-   - `app/main.py` 의 `intent_query`(입력상자)·`intent_btn`(찾아서 시작)이 어떤 이벤트에도 연결돼 있지 않음. `natural_start()` 함수는 있으나 호출되는 곳이 없음.
-   - Gradio 는 출력으로만 쓰이는 입력상자를 읽기 전용으로 만든다(확인: `interactive=None`, 입력으로 받는 이벤트 0개, 버튼 이벤트 0개).
-   - 수정 계획은 사용자 승인 대기 중.
+1. ~~자연어로 시작하기 입력상자가 입력되지 않음~~ → **해결됨** (커밋 c0d931b·53044ed: `intent_query` 에 `interactive=True`, `intent_query.submit(natural_start, …)` 연결, '찾아서 시작'은 입력칸 안 버튼). 12-09 코드로 확인.
 2. `d:\math2026113-_pdf\PROJECT_STATUS.md]` (상위 폴더, 파일 이름 끝에 `]`) — 이전 요청 문구가 저장된 잘못된 파일로 보임. 지우지 않았음(사용자 확인 필요).
 3. **운영 DB·배포가 로컬 보정본보다 뒤처짐** (12/08 신고로 드러남): 신고된 정답이 원본 `aihub_A.jsonl` 값이고, 산점도 그림이 화면에 안 나옴. 배포된 `/admin/reports.csv` 에 `source_ref` 열이 없어 앱도 예전 버전으로 보임. 확인 SQL·순서는 `data/review/report_triage_20261208.md`.
 4. 운영 확인이 필요한 항목(미확인): Storage `figures/aihub/b/` 그림 950장 업로드 여부, `db/007_mentoring.sql` 실행 여부(12/04 Codex 기록상 RLS 확인됨), A 세트 23차 보정분 `06 --refresh --with-solution` 반영 여부.
 
 ## 8. 앞으로 할 일·계획
 
-- 자연어 시작 입력 연결(7-1).
+- **초등 3~6학년 추가** (12-09 시작): 원본 `D:\AIHub_Data\download\…\TS_/TL_/VS_/VL_01~04`. 라벨에 학년·학기·2022 성취기준 코드가 있어 `standard_unit_map.csv` 방식으로 단원 연결. 손볼 곳: `04` 의 `PATTERNS`(zip.part0)·`GRADE_CODE`·단원 id 정규식, `curriculum_units.yaml`, `standard_unit_map.csv`, `gen_seed_units.py` 의 `EXPECTED`, `data_source.DEFAULT_LOCAL`.
+- **위키독스 전자책** "선생님이 만드는 수학 AI 튜터": 저장소 `D:\math20261127_wikidocs` (표지·TOC 14장·뼈대 68쪽 12-09 생성). 페이지마다 핵심 소스코드+설명 필수.
 - 자연어 의미 검색(임베딩): `docs/008_자연어_의미검색_설계서.md` (설계만 있음).
 - 교과 확장: `docs/006_교과AI튜터_확장_설계와_절차.md`.
 - EBSi 확률과 통계 외 과목 확장, AI Hub B 세트 나머지 단원은 필요 시 `22` 의 `--units` 로.
@@ -131,7 +145,11 @@ math20261127/
 
 ## 10. 다음 작업에서 가장 먼저 할 일
 
-0. **12/08 신고 처리 마무리 (사용자)**: SQL 확인·06 dry-run·07 미리보기(퇴역 0)·Storage 확인은 끝남. 남은 것: ① A·B 06 실제 적재 ② `app/tutor.py`·`app/images.py`·테스트 커밋 → `deploy_hf.ps1` → Space 재시작 ③ 산점도 그림 표시 확인(안 보이면 Space Logs 의 `[그림 실패]` 줄 확인) ④ `/admin/reports` 상태 변경.
-1. **자연어로 시작하기 입력상자 연결** — 사용자 승인 후 `AGENTS.md` 순서대로(테스트 먼저 → `app/main.py` 에서 `intent_query`·`intent_btn` 을 `natural_start` 에 연결 → 전체 테스트 → 커밋 → `deploy_hf.ps1`).
-2. 배포 후 학생 계정으로 확인: 입력 가능 → `확률 문제를 풀고 싶어` → 단원 추천·난이도 카드, `중학교 확률 하 단계부터` → 첫 문제 바로 표시.
-3. 7-3 의 운영 확인 항목 점검.
+0. **12/08 신고 처리 마무리 상태** (12-08 저녁 기준)
+   - 끝남: 06 적재, 07 미리보기(퇴역 0), 단원 카드 규칙 배포, 숨김 2개(013134·013156) 다시 공개 → M33 카드 하 6·중 4·상 1 복구.
+   - 확인 필요: `app/images.py` 2차(주소 공백 제거·실패 이유 로그) 배포 여부와 HF 에서 산점도 그림 표시. 안 보이면 Logs `[그림 실패]` 줄(요청 주소·Storage 응답 포함) 확인. HF 변수 `FIGURE_BASE_URL` 은 `…/storage/v1/object/public/figures` 형태여야 함.
+   - 사용자: `/admin/reports` 에서 11건 상태를 수정 완료로(그림 신고는 그림 표시 확인 뒤).
+   - 신고 목록 '끝난 신고 숨김'은 사용자가 보류(12-09, 필요할 때 다시 요청).
+1. **초등 3~6학년 DB 반영 (사용자)** — Claude 쪽 완료(12-09). ① SQL Editor 에서 `db/002_seed_units.sql` 실행(제약 변경+단원 125) ② Storage figures 버킷 `aihub/b/` 에 `data/aihub_normalized/figures/e3~e6_*.png` 업로드 ③ 06 으로 `data/aihub_elementary/elementary_A_fixed.jsonl`, `elementary_B_sel.jsonl` 적재(--dry-run 먼저) ④ 커밋·deploy_hf.ps1·Space 재시작 ⑤ 학생 계정으로 초등 영역 확인. 이후 07 은 초등 파일도 함께 주거나(정리할 때), A·B 만 줘도 초등은 건드리지 않음.
+2. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에).
+3. 7-4 의 운영 확인 항목 점검.

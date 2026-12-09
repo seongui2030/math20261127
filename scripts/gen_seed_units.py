@@ -6,10 +6,11 @@
 PyYAML 이 필요합니다. 없다면 한 번만:  pip install pyyaml
 
 생성 전에 YAML 의 정합성을 검사합니다.
-  - 단원 77개 (고등 high 42 + 중학교 middle 35), id/이름 중복 없음
+  - 단원 125개 (고등 high 42 + 중학교 middle 35 + 초등 elementary 48), id/이름 중복 없음
   - level / areas / pilot 값이 올바른지
   - 선수단원 이름이 모두 실제 단원인지
-  - 중학교 단원이 고등 단원을 선수로 요구하지 않는지 (방향이 거꾸로 된 관계 방지)
+  - 중학교 단원이 고등 단원을, 초등 단원이 중·고등 단원을 선수로 요구하지 않는지 (방향이 거꾸로 된 관계 방지)
+  - 초등 단원은 학년 영역(e3~e6) 하나에만 속하는지
   - 선수단원 그래프에 순환이 없는지
 """
 from __future__ import annotations
@@ -25,7 +26,9 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "configs" / "curriculum_units.yaml"
 OUT = ROOT / "db" / "002_seed_units.sql"
-EXPECTED = {"high": 42, "middle": 35}
+EXPECTED = {"high": 42, "middle": 35, "elementary": 48}
+PREFIX = {"high": "U", "middle": "M", "elementary": "E"}
+ELEM_AREAS = ("e3", "e4", "e5", "e6")
 EXPECTED_TOTAL = sum(EXPECTED.values())
 EXPECTED_STATS = 7  # 확률과 통계 영역 단원 수 (순열과 조합 포함)
 
@@ -51,15 +54,15 @@ def validate(data: dict) -> dict[str, dict]:
     if len(set(names)) != len(names):
         raise SystemExit("[오류] 단원 이름이 중복됩니다.")
 
-    counts = {"high": 0, "middle": 0}
+    counts = {lv: 0 for lv in EXPECTED}
     for u in units:
         lv = u.get("level")
         if lv not in counts:
-            raise SystemExit(f"[오류] {u['name']}: level 은 high 또는 middle 이어야 합니다 (현재: {lv!r}).")
+            raise SystemExit(f"[오류] {u['name']}: level 은 high, middle, elementary 중 하나여야 합니다 (현재: {lv!r}).")
         counts[lv] += 1
         if not isinstance(u.get("pilot"), bool):
             raise SystemExit(f"[오류] {u['name']}: pilot 은 true 또는 false 여야 합니다.")
-        expected_prefix = "U" if lv == "high" else "M"
+        expected_prefix = PREFIX[lv]
         if not u["id"].startswith(expected_prefix):
             raise SystemExit(f"[오류] {u['id']}: {lv} 단원의 id 는 {expected_prefix} 로 시작해야 합니다.")
         for a in u["areas"]:
@@ -69,6 +72,10 @@ def validate(data: dict) -> dict[str, dict]:
             raise SystemExit(f"[오류] {u['name']}: 중학교 단원의 영역은 [middle] 이어야 합니다.")
         if lv == "high" and "middle" in u["areas"]:
             raise SystemExit(f"[오류] {u['name']}: 고등 단원에 middle 영역을 넣을 수 없습니다.")
+        if lv == "elementary" and (len(u["areas"]) != 1 or u["areas"][0] not in ELEM_AREAS):
+            raise SystemExit(f"[오류] {u['name']}: 초등 단원의 영역은 e3~e6 중 하나여야 합니다.")
+        if lv != "elementary" and any(a in ELEM_AREAS for a in u["areas"]):
+            raise SystemExit(f"[오류] {u['name']}: 중·고등 단원에 초등 영역을 넣을 수 없습니다.")
     for lv, n in EXPECTED.items():
         if counts[lv] != n:
             raise SystemExit(f"[오류] {lv} 단원이 {counts[lv]}개입니다 (기대: {n}).")
@@ -80,6 +87,8 @@ def validate(data: dict) -> dict[str, dict]:
                 raise SystemExit(f"[오류] {u['name']}: 선수단원 '{p}' 이(가) 단원 목록에 없습니다.")
             if u["level"] == "middle" and by_name[p]["level"] == "high":
                 raise SystemExit(f"[오류] 중학교 단원 '{u['name']}' 이(가) 고등 단원 '{p}' 을(를) 선수로 요구합니다.")
+            if u["level"] == "elementary" and by_name[p]["level"] != "elementary":
+                raise SystemExit(f"[오류] 초등 단원 '{u['name']}' 이(가) 중·고등 단원 '{p}' 을(를) 선수로 요구합니다.")
 
     # 순환 검사 (DFS)
     state: dict[str, int] = {}
@@ -110,6 +119,10 @@ def main() -> None:
     out.append("-- 실행 순서: 001_schema.sql -> 002_seed_units.sql")
     out.append("begin;")
     out.append("")
+    out.append("-- 단원 level 에 초등(elementary) 허용 (이미 만든 DB 도 여러 번 실행해도 안전)")
+    out.append("alter table units drop constraint if exists units_level_check;")
+    out.append("alter table units add constraint units_level_check check (level in ('high', 'middle', 'elementary'));")
+    out.append("")
 
     out.append("-- 영역")
     for a in data["areas"]:
@@ -120,7 +133,7 @@ def main() -> None:
         )
     out.append("")
 
-    out.append("-- 단원 (level: high=고등, middle=중학교 복습용 / pilot: 시범 운영 범위)")
+    out.append("-- 단원 (level: high=고등, middle=중학교 복습용, elementary=초등 / pilot: 시범 운영 범위)")
     for i, u in enumerate(units, start=1):
         out.append(
             "insert into units (unit_id, name_ko, level, pilot, keywords, sort_order) values "
@@ -176,6 +189,9 @@ def main() -> None:
     out.append(f"  if (select count(*) from units where level = 'middle') <> {EXPECTED['middle']} then")
     out.append(f"    raise exception '중학교 단원이 {EXPECTED['middle']}개가 아닙니다';")
     out.append("  end if;")
+    out.append(f"  if (select count(*) from units where level = 'elementary') <> {EXPECTED['elementary']} then")
+    out.append(f"    raise exception '초등 단원이 {EXPECTED['elementary']}개가 아닙니다';")
+    out.append("  end if;")
     out.append(f"  if (select count(*) from unit_areas where area_id = 'stats') <> {EXPECTED_STATS} then")
     out.append(f"    raise exception '확률과 통계 단원이 {EXPECTED_STATS}개가 아닙니다';")
     out.append("  end if;")
@@ -192,7 +208,7 @@ def main() -> None:
         1 for u in units if u["level"] == "high" for p in u["prerequisites"] if by_name[p]["level"] == "middle"
     )
     print(f"[완료] {OUT.relative_to(ROOT)}")
-    print(f"단원 {len(units)}개 (고등 {EXPECTED['high']} + 중학교 {EXPECTED['middle']}) | 시범 운영(pilot) {n_pilot}개")
+    print(f"단원 {len(units)}개 (고등 {EXPECTED['high']} + 중학교 {EXPECTED['middle']} + 초등 {EXPECTED['elementary']}) | 시범 운영(pilot) {n_pilot}개")
     print(f"영역 소속 {n_memberships}건 | 선수 관계 {n_edges}건 (그중 고등->중학교 {n_hi_to_mid}건)")
 
 

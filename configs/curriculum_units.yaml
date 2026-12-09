@@ -1,7 +1,8 @@
-# k12-math-rag-tutor 교육과정 단원 마스터 (단원 77개 = 고등 42 + 중학교 35 / 영역 5개)
+# k12-math-rag-tutor 교육과정 단원 마스터 (단원 125개 = 고등 42 + 중학교 35 + 초등 48 / 영역 9개)
 # - 이 파일이 단원 정보의 '단일 출처'입니다. DB 시드와 태깅 코드가 이 파일을 읽습니다.
 # - 고치면: python scripts/gen_seed_units.py  ->  db/002_seed_units.sql 재생성 후 Supabase 에서 재실행
-# - level  : high(고등) / middle(중학교 복습용). id 는 U01~U42(고등), M01~M35(중학교) 로 고정입니다.
+# - level  : high(고등) / middle(중학교 복습용) / elementary(초등). id 는 U01~U42(고등), M01~M35(중학교), E01~E48(초등) 로 고정입니다.
+# - 초등 단원(E01~E48)은 scripts/23_elementary_units.py 가 아래 '초등 단원' 구역을 자동으로 다시 씁니다(직접 고치지 마세요).
 # - pilot  : true 인 단원이 시범 운영 범위입니다. (고등 공통수학 19개 + 중학교 35개, 행렬은 문제 0개라 제외)
 # - 고등 선수단원(U01~U42 사이 관계)은 04_tag_curriculum_meta.py 의 값을 옮긴 것이고,
 #   '# CHECK' 표시가 있는 단원은 수학단원 흐름도의 화살표와 한 번 대조해 주세요.
@@ -15,6 +16,10 @@ areas:
   - {id: math2, name: "미적분Ⅰ", sort_order: 3}
   - {id: stats, name: "확률과 통계", sort_order: 4}
   - {id: middle, name: "중학교 복습", sort_order: 5}
+  - {id: e3, name: "초등 3학년", sort_order: 6}
+  - {id: e4, name: "초등 4학년", sort_order: 7}
+  - {id: e5, name: "초등 5학년", sort_order: 8}
+  - {id: e6, name: "초등 6학년", sort_order: 9}
 
 units:
   - id: U01
@@ -556,3 +561,341 @@ units:
     areas: [middle]
     prerequisites: ["경우의 수", "정수와 유리수의 계산"]
     keywords: []
+  # ---- 초등 단원 (자동 생성: scripts/23_elementary_units.py) ----
+  - id: E01
+    name: "덧셈과 뺄셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E02
+    name: "평면도형 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E03
+    name: "나눗셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E04
+    name: "곱셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E05
+    name: "길이와 시간 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E06
+    name: "분수와 소수 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E07
+    name: "곱셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E08
+    name: "나눗셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E09
+    name: "원 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E10
+    name: "분수 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E11
+    name: "들이와 무게 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E12
+    name: "그림그래프 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e3]
+    prerequisites: []
+    keywords: []
+  - id: E13
+    name: "큰 수 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E14
+    name: "각도 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E15
+    name: "곱셈과 나눗셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E16
+    name: "평면도형의 이동 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E17
+    name: "막대그래프 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E18
+    name: "규칙 찾기 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E19
+    name: "분수의 덧셈과 뺄셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E20
+    name: "삼각형 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E21
+    name: "소수의 덧셈과 뺄셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E22
+    name: "사각형 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E23
+    name: "꺾은선그래프 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E24
+    name: "다각형 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e4]
+    prerequisites: []
+    keywords: []
+  - id: E25
+    name: "자연수의 혼합 계산 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E26
+    name: "약수와 배수 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E27
+    name: "규칙과 대응 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E28
+    name: "약분과 통분 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E29
+    name: "분수의 덧셈과 뺄셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E30
+    name: "다각형의 둘레와 넓이 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E31
+    name: "수의 범위와 어림하기 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E32
+    name: "분수의 곱셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E33
+    name: "합동과 대칭 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E34
+    name: "소수의 곱셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E35
+    name: "직육면체와 정육면체 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E36
+    name: "평균과 가능성 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e5]
+    prerequisites: []
+    keywords: []
+  - id: E37
+    name: "분수의 나눗셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E38
+    name: "각기둥과 각뿔 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E39
+    name: "소수의 나눗셈 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E40
+    name: "비와 비율 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E41
+    name: "여러 가지 그래프 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E42
+    name: "직육면체의 부피와 겉넓이 (1학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E43
+    name: "분수의 나눗셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E44
+    name: "소수의 나눗셈 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E45
+    name: "공간과 입체 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E46
+    name: "비례식과 비례배분 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E47
+    name: "원의 둘레와 넓이 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  - id: E48
+    name: "원기둥, 원뿔, 구 (2학기)"
+    level: elementary
+    pilot: true
+    areas: [e6]
+    prerequisites: []
+    keywords: []
+  # ---- 초등 단원 끝 ----
