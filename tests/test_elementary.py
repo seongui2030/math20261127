@@ -261,6 +261,32 @@ class StrictCheckMoreTest(unittest.TestCase):
         self.assertIn("이등변삼각형", r["accepted_answers"])
 
 
+class LeftoverNumberTest(unittest.TestCase):
+    """R1b (--strict): 원본 소문항 번호가 지문 수식 앞에 남은 것 (12-09 신고: E01 '계산해 보세요. 8 $678-353$')"""
+
+    def test_separate_number_before_math(self):
+        cases = [("계산해 보세요. 8 $678-353$", "$678-353=325$", "계산해 보세요. $678-353$"),
+                 ("나눗셈을 하세요. 12 $24 \\div 4$", "$24 \\div 4=6$", "나눗셈을 하세요. $24 \\div 4$")]
+        for stem, sol, want in cases:
+            r = sa("x", sol, stem=stem)
+            self.assertTrue(F21.rule_leftover_number(r), stem)
+            self.assertEqual(r["stem_md"], want)
+
+    def test_glued_number_in_math(self):
+        r = sa("488", "$\\begin{array}{r}342 \\\\ +\\quad 146 \\\\ \\hline 488\\end{array}$", stem="계산해 보세요. $8342+146$")
+        self.assertTrue(F21.rule_leftover_number(r))
+        self.assertEqual(r["stem_md"], "계산해 보세요. $342+146$")
+
+    def test_real_numbers_kept(self):
+        for stem, sol in (("두 수의 곱을 구해 보세요. 7 $\\frac{2}{3}$", "$7 \\times \\frac{2}{3}=4 \\frac{2}{3}$"),
+                          ("수로 표현해 보세요. 0 $\\frac{1}{2}$ 1", "반반이다이므로 $\\frac{1}{2}$"),
+                          ("다음 수가 7의 배수일 때 알맞은 수를 구해 보세요. 7 $\\square$ 2", "$742 \\div 7=106$"),
+                          ("계산해 보세요. 5 $5+3$", "$5+5+3=13$")):           # 번호처럼 보여도 해설에 쓰인 수면 둠
+            r = sa("x", sol, stem=stem)
+            self.assertFalse(F21.rule_leftover_number(r), stem)
+            self.assertEqual(r["stem_md"], stem)
+
+
 class FigureStrictTest(unittest.TestCase):
     """22 --strict: 그림 문항(B)에도 같은 초등 점검을 적용"""
 

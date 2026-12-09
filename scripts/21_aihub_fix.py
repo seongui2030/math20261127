@@ -228,6 +228,28 @@ def strict_check(r: dict) -> str | None:
     return None
 
 
+_LEFT_SEP = re.compile(r"((?:요|오|라)\.\s*)(\d{1,2})\s+(\$\s*\d)")      # '계산해 보세요. 8 $678-353$'
+_LEFT_GLUED = re.compile(r"((?:요|오|라)\.\s*\$\s*)(\d)(\d{2,})")       # '계산해 보세요. $8342+146$' (해설은 342)
+
+
+def rule_leftover_number(r: dict) -> bool:
+    """R1b (--strict) 원본의 소문항 번호가 지문 수식 앞에 남은 것을 지운다.
+    ① 지시문 뒤 '8 $678-353$' 처럼 수식 앞에 따로 있는 1~2자리 수가 해설의 수에 없으면 번호로 보고 지움
+    ② '$8342+146$' 처럼 수식 첫 수에서 앞 한 자리를 뗀 수(342)가 해설 첫 수와 같고, 붙은 채(8342)로는 해설에 없으면 지움"""
+    stem, sol = r.get("stem_md") or "", r.get("solution_md") or ""
+    nums = set(_numbers(sol))
+    m = _LEFT_SEP.search(stem)
+    if m and m.group(2) not in nums:
+        r["stem_md"] = stem[:m.start()] + m.group(1) + m.group(3) + stem[m.end():]
+        return True
+    m = _LEFT_GLUED.search(stem)
+    first = re.search(r"\d{2,}", sol)
+    if m and first and first.group(0) == m.group(3) and (m.group(2) + m.group(3)) not in nums:
+        r["stem_md"] = stem[:m.start()] + m.group(1) + m.group(3) + stem[m.end():]
+        return True
+    return False
+
+
 def rule_symbol_answer(r: dict) -> bool:
     """R7 (--strict) 주관식 정답 정리.
     끝에 남은 쉼표('이등변삼각형,')를 지우고, '㉡ 11 \\frac{1}{3}' 처럼 기호와 값이 함께 있으면 기호만·값만 써도 맞게 허용 답에 더한다."""
@@ -439,6 +461,8 @@ def main():
                 if new_stem != r["stem_md"]:
                     r["stem_md"] = new_stem
                     fix.append("R6b_stem_number"); cnt["R6b_stem_number"] += 1
+            if "stem_md" not in o and rule_leftover_number(r):
+                fix.append("R1b_leftover_number"); cnt["R1b_leftover_number"] += 1
             if rule_symbol_answer(r):
                 fix.append("R7_symbol_answer"); cnt["R7_symbol_answer"] += 1
             auto_ex = auto_ex or strict_check(r)

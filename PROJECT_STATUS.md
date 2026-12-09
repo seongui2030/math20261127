@@ -90,6 +90,14 @@ math20261127/
 - 데이터(git 제외): `data/aihub_elementary/`(aihub_A/B/C, elementary_A_fixed, elementary_B_sel, 제외 목록), `data/aihub_normalized/figures/e3~e6_*.png`
 - 재생성 순서: `23_elementary_units.py --count` → `04 --root <AIHub 1.데이터> --school 초등학교 --out data/aihub_elementary` → `21 --strict --src …/aihub_A.jsonl --out …/elementary_A_fixed.jsonl --ov …/review/elementary_overrides.jsonl` → `22 --strict --units all --src …/aihub_B.jsonl --out …/elementary_B_sel.jsonl --ov …/review/elementary_b_overrides.jsonl`
 
+### 12/09 오후 — 초등 신고 1건 처리 (E01 '지문 앞 숫자 8')
+
+- 원인: 원본 소문항 번호가 지문 수식 앞에 남음. 같은 결함 4문항 + 대분수처럼 보이는 1문항 함께 고침 (지문만 5개 변경, 문항 수 그대로)
+  - S3_초등_3_012048 '8 $678-353$', 012071 '8 $35÷5$', 012075 '12 $24÷4$', 012044 '$8342+146$'(정답 488 과 어긋나 오답 처리되던 것)
+  - S3_초등_5_004911 '7 $\frac{2}{3}$' -> '$7$, $\frac{2}{3}$'
+- **M** `scripts/21_aihub_fix.py` `rule_leftover_number`(R1b, --strict), `scripts/22_aihub_b_figures.py` 같은 규칙 / **A** `tools/review/elementary_ov1.py`(초등 손 보정) / `tests/test_elementary.py` 3개 추가 (전체 320 통과, 중·고등 결과 동일)
+- DB 반영(사용자): `06 --file data\aihub_elementary\elementary_A_fixed.jsonl --refresh --with-solution` -> /admin/reports 에서 수정 완료 + 다시 공개 (앱 재시작 필요)
+
 ### 12/08 — 문항 오류 신고 11건 처리 (커밋 전)
 
 - 판정: `data/review/report_triage_20261208.md` (신고 CSV `data/review/question_reports.csv`)
@@ -114,7 +122,7 @@ math20261127/
 
 ## 6. 현재 정상 작동하는 기능 (확인 범위)
 
-- 자체 테스트: `python -m unittest discover -s tests` → **317개 통과** (2026-12-09). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
+- 자체 테스트: `python -m unittest discover -s tests` → **320개 통과** (2026-12-09). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
 - HF Space 배포본: `space/main` = `79c4b93 deploy 2026-12-07 11:11` (12/07 커밋까지 반영된 것으로 보임). 운영 화면의 기능별 동작은 미확인.
 
 ## 7. 해결되지 않은 문제

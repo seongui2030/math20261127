@@ -106,6 +106,8 @@ def apply_rules(r: dict, o: dict, cnt: Counter, strict: bool = False) -> str | N
             if ns != r["stem_md"]:
                 r["stem_md"] = ns
                 cnt["R6b_stem_number"] += 1
+        if "stem_md" not in o:
+            cnt["R1b_leftover_number"] += fix21.rule_leftover_number(r)
         cnt["R7_symbol_answer"] += fix21.rule_symbol_answer(r)
         return fix21.strict_check(r)
     return None
