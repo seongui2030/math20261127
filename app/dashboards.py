@@ -25,6 +25,7 @@ from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 from app import auth
 from app import belts as B
+from app import meal as MEAL
 from app import reports as R
 from app.data_source import unit_names
 from app.store import (GOAL, first_day, Store, StoreError, class_today, daily_counts, month_cells, school_days_between,
@@ -89,6 +90,7 @@ textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:
 .hot{color:#b91c1c;font-weight:700;font-size:.85rem;margin-left:6px}
 li.just{background:#fef2f2;border-left:4px solid #dc2626;border-radius:8px;padding:6px 10px;margin:6px 0}
 .mentor-box{background:#f0fdf4;border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px}
+.meal{background:#fff8ed}.meal h2{margin:0 0 6px}.meal p{margin:4px 0}.meal summary{cursor:pointer;color:#6b7280;font-size:14px}.meal ul{margin:6px 0;padding-left:20px;font-size:14px}
 details.report{margin:12px 0;font-size:14px}details.report summary{cursor:pointer;color:#6b7280;font-weight:600}
 .report .q-choice{margin:6px 0}
 """
@@ -207,6 +209,15 @@ def layout(title: str, user: dict, body: str, status: int = 200, math: bool = Fa
             ' · 수학 AI 튜터</title><style>' + CSS + '</style>' + (KATEX_HEAD if math else "") + '</head><body><nav>' + "".join(nav) +
             '<span class="who">' + who + '</span></nav><main>' + _demo_banner() + body + '</main></body></html>')
     return HTMLResponse(page, status_code=status)
+
+
+def with_meal(body: str) -> str:
+    """오늘 점심 카드(app.meal)를 첫 제목(h1) 바로 아래에 넣는다. 급식이 없거나 설정이 없으면 그대로."""
+    card = MEAL.today_card(today_kst())
+    if not card:
+        return body
+    i = body.find("</h1>")
+    return body[:i + 5] + card + body[i + 5:] if i >= 0 else card + body
 
 
 def wrong_class(n: int) -> str:
@@ -904,6 +915,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 calendar_html(month_cells(daily, y, m, today, exc, since=first_day(rows) or date.max, belts=day_b)) + legend() + "</div>"
                 '<div class="card"><h2>🥋 단원 띠</h2>' + unit_belt_table(rows, taught, active_now()) + "</div>" +
                 mentor_card(rows, ready, opted, taught, learned))
+        body = with_meal(body)
         flash = request.query_params.get("msg")
         if flash in MSG:
             body = '<div class="msg">' + MSG[flash] + "</div>" + body
@@ -1025,6 +1037,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 '<p class="muted">반복 오답 = 같은 문항을 2번 이상 틀렸고 아직 맞히지 못한 문항. 단원 띠 = ⬛검은띠·🟦파란띠·🟨노란띠 단원 수. '
                 "이름을 누르면 달력·단원 띠·상담 메모가 열려요.</p></div>" +
                 class_mentor_card(cls, mine, rows, optins, taught, class_on, ready))
+        body = with_meal(body)
         flash = request.query_params.get("msg")
         if flash in MSG:
             body = '<div class="msg">' + MSG[flash] + "</div>" + body
@@ -1243,6 +1256,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 "표시는 최대 200명.</p>"
                 '<div class="scroll"><table><tr><th>이름</th><th>이메일</th><th>역할</th><th>학년-반-번</th><th>상태</th><th>관리</th></tr>' +
                 "".join(trs) + "</table></div></div>")
+        body = with_meal(body)
         flash = q.get("msg")
         if flash in MSG:
             body = '<div class="msg">' + MSG[flash] + "</div>" + body

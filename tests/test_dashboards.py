@@ -944,5 +944,38 @@ class TestRetiredStuckExcluded(unittest.TestCase):
         self.assertNotIn("출제에서 빠진 문항", t)
 
 
+class TestMealCard(unittest.TestCase):
+    """오늘 점심 카드: /me·/teacher·/admin 에 붙고, 급식이 없으면(빈 문자열) 아무것도 안 붙는다."""
+    CARD = '<div class="card meal">🍱 오늘 점심 테스트</div>'
+
+    def setUp(self):
+        self.store = FakeStore()
+        self.app = make_app(self.store)
+
+    def page(self, path, cookies, card):
+        from unittest import mock
+        with mock.patch.object(dashboards.MEAL, "today_card", return_value=card) as m:
+            r = run(call(self.app, path, cookies=cookies))
+        return r, m
+
+    def test_card_on_three_pages(self):
+        for path, ck in (("/me", cookie_for("s1", "student")), ("/teacher", cookie_for("t1", "teacher")),
+                         ("/admin", cookie_for("a1", "admin", "seongui2030@gmail.com"))):
+            r, m = self.page(path, ck, self.CARD)
+            self.assertEqual(r["status"], 200, path)
+            self.assertIn(self.CARD, r["text"], path)
+            self.assertLess(r["text"].index("</h1>"), r["text"].index(self.CARD), path)   # 제목 바로 아래
+            m.assert_called_once()
+
+    def test_no_card_when_empty(self):
+        r, _ = self.page("/me", cookie_for("s1", "student"), "")
+        self.assertEqual(r["status"], 200)
+        self.assertNotIn("오늘 점심", r["text"])
+
+    def test_not_on_other_pages(self):
+        r, m = self.page("/me/stuck", cookie_for("s1", "student"), self.CARD)
+        self.assertNotIn(self.CARD, r["text"])
+
+
 if __name__ == "__main__":
     unittest.main()

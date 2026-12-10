@@ -1,6 +1,6 @@
 # PROJECT_STATUS — 수학 AI 튜터 (math20261127)
 
-작성: 2026-12-07 (KST) · 갱신: 2026-12-10 (교재 2권 본문 01~08장 완료, 코드 변경 없음) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
+작성: 2026-12-07 (KST) · 갱신: 2026-12-11 (오늘 점심 카드 추가·테스트 452개 통과, 커밋 전 / 학사 일정 운영 반영 확인) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
 새 세션은 이 파일 → `AGENTS.md`(작업 규칙) → `docs/` 순서로 읽으면 됩니다.
 
 ---
@@ -74,6 +74,30 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/11 — 🍱 오늘 점심(중식) 카드: /me·/teacher·/admin (사용자 승인, 테스트 먼저, 커밋 전)
+
+- 사용자 결정(12-11): 학생·교사·관리자 세 화면에 넣고, **열량**과 **알레르기 정보**(접힌 줄, 메뉴별 알레르기 이름)도 표시.
+- 자료: 나이스 교육정보 개방포털 `mealServiceDietInfo`(공식 API). skoologic 화면은 긁지 않음(구조 변경·남의 사이트 자동 수집 문제). 보내는 값은 학교 코드·날짜뿐.
+- **U** `app/meal.py`: `MEAL_SCHOOL`(예: `R10:8750450`, 비우면 카드 끔)·`NEIS_KEY`(선택). 메뉴 정리(`<br/>` 나눔, 표시 `m`·`s`·`*` 제거, 알레르기 번호 `(1.5.6)`·옛 형식 `5.6.10.` → 1~19 이름), (학교, 날짜)마다 **하루 한 번** 받아 메모리에 기억(급식 없는 날도 기억), 실패하면 카드만 숨기고 10분 뒤 재시도, 응답 3초 넘으면 포기, 예외를 밖으로 내지 않음. 로그 `[급식 실패]`.
+- **M** `app/dashboards.py`: `with_meal(body)` — 카드를 첫 `<h1>` 바로 아래에 넣음(/me·/teacher·/admin 만). 카드 CSS `.meal`.
+- **U** `tests/test_meal.py`(16개), **M** `tests/test_dashboards.py`(TestMealCard 3개). 전체 452개 통과.
+- 실제 API 확인(12-11, 키 없이): 12-11·12-01 중식·열량·알레르기 정상(12-01 은 skoologic 화면과 일치), 일요일 12-13 은 '급식 없음'.
+- 운영 반영(사용자): 커밋 → `deploy_hf.ps1` → Space **Variable** `MEAL_SCHOOL=R10:8750450` (선택: Secret `NEIS_KEY`) → Restart.
+
+### 12/11 — 점심 카드 개발 기록을 1·2권 부록에 수록 + 실습 zip (앱 코드는 예시 값만 변경)
+
+- **M** `app/meal.py`·`tests/test_meal.py`: 예시 학교 코드를 실제 값에서 `X00:0000000` 으로 바꿈(공개 저장소·책·실습 압축파일에 들어가므로). 동작 변경 없음, 테스트 통과. 운영은 Space 변수 `MEAL_SCHOOL` 에 실제 코드를 넣음.
+- 1권 `D:\math20261127_wikidocs`: **U** `pages/15-7-vibe-tdd-meal.md`(약 3.4만 자, 장면 1~11 + TDD·BDD·역할 표), **U** `assets/15-7-*.png` 3장, **M** `TOC.md`·`pages/15-appendix-troubleshooting.md`.
+- 2권 `D:\math20261127_wikidocs_handon`: **U** `pages/10-8-tdd-meal-lab.md`(약 2.5만 자, 고등학생 실습 0~6단계 + 수업안·평가 기준·진로 용어), **U** `assets/10-8-*.png` 4장, **U** `downloads/meal-card-tdd/`(1_red·2_green·3_practice·3_practice_solution·4_app_integration, README·AGENTS·PROMPTS) + `downloads/meal-card-tdd.zip`(19파일 41KB), **U** `tools/make_meal_zip.py`(학교 코드·키 검사 후 압축), **M** `TOC.md`·`10-appendix.md`·`10-4-book1-map.md`·`10-5-vibe-coding.md`·`.gitignore`.
+- 확인(12-11): zip 을 Expand-Archive 로 풀어 1_red `FAILED (errors=16)` · 2_green `OK` 16 · 3_practice `FAILED (errors=6)` · 풀이 `OK` 23 · preview --offline 정상. 4단계는 실습 압축파일(dist, 424)에 적용해 빨강 3 → 초록 19 → 전체 443 OK, 체험 모드 /me·/teacher·/admin 카드 확인. 망가뜨리기(쇠고기→소고기)는 FAIL 2개.
+- 참고: Git Bash `unzip` 으로 실습 압축파일을 풀면 한글 파일 이름이 깨져 `make_demo_school.py` 가 실패함(Expand-Archive 는 정상, 책 안내대로면 문제없음).
+
+### 12/11 — 학사 일정·와이파이 운영 상태 (코드 변경 없음)
+
+- `cffd804` 배포 확인(space/main 과 app·configs·Dockerfile 차이 0), 010 실행됨(구분 색 표시), 학사 일정 105일 업로드 완료(사용자 직접 고친 CSV). 2025-05-24 줄은 사용자 확인 '오타 아님'. 제헌절은 2026-07-17 로 사용자가 고쳐 다시 올릴 예정(07-07 행은 '모두 지우고 바꾸기'로만 지워짐).
+- 학사 일정 검사기가 **경고 없이 넘기는 경우**(고칠지 사용자 결정 대기): 닫히지 않은 따옴표가 뒤의 줄을 한 칸으로 삼킴, 이름에 쉼표가 있어 열이 5개 이상이면 이름이 잘림.
+- 와이파이 테스트: 사용자가 12-11 13시 시작 예정(`ALLOWED_NETWORKS` 만 남음).
+
 ### 12/10 저녁 — ③ 학사 일정 CSV 업로드 · ④ 학교 와이파이에서만 접속 (사용자 승인, 테스트 먼저, 커밋 전)
 
 - 사용자 결정(12-10): ③ 시험 기간은 통계에 '시험'으로 **표시**하고, '앱을 쓰지 않는 날'에도 **포함**(목표 달성률 분모·연속일·미접속에서 뺌) ④ 관리자는 어디서나, **교사는 관리자 허락(기한)이 있을 때만** 학교 밖 접속, 학생은 학교 안에서만.
@@ -86,6 +110,15 @@ math20261127/
 - **M** `app/server.py`: `ALLOWED_NETWORKS` 가 있을 때만 `NetworkGuard` 연결(체험 모드도 같음).
 - **U** `tests/test_school_calendar.py`(23)·`tests/test_network.py`(25). 학교 저장소 433 통과, 체험 모드 서버로 학생/교사/관리자 × 학교 안/밖 확인(학생·교사 밖 403, 관리자 200).
 - 문서: `practice/docs/연수_Supabase_구글_설정.md`·`practice/README.md` 의 SQL 001~009 → 001~010. 압축파일 다시 만듦(162개, 비밀 검사 통과), 풀어서 424 통과. 교재 2권 01-start·01-2·08-deploy·08-1 도 001~010 으로(1권 12-1 등은 개발 기록이라 그대로).
+- 책(12-10 사용자 요청 "오늘 요청한 내용을 책에도"): 2권 새 쪽 `09-4-calendar.md`(CSV 만들기·미리보기·통계 읽기·핵심 코드)·`09-5-network.md`(공인 IP 확인과 LTE 실수·Secret `ALLOWED_NETWORKS`·`TRUSTED_PROXY_HOPS`·교사 허락·한계), 그림 `assets/09-4-*`(4)·`09-5-*`(5)는 압축파일 체험 모드를 `ALLOWED_NETWORKS=203.0.113.0/24` 로 띄워 캡처. 2권 TOC·09-operate·08-6 변수 표 갱신(TOC 08-1 제목 001~010 도 고침). 1권 새 쪽 `13-4-calendar-network.md`(개발 기록: 요청·결정·010·uvicorn 맨 왼쪽 값 문제·테스트가 잡은 오류 3개·공인 IP 확인 실수), 1권 TOC·13-operations 갱신.
+- 2권 부록 10-6·10-7 추가(12-10 밤, 사용자 요청): `10-6-stats-terms`(다섯 질문, 표본·비교 집단·무작위·층화·군집·오염, p 값과 오해, 1·2종 오류·검정력·표본 수 표, 모수 vs 비모수 짝 표·순열 검정의 자리·리커트, d·신뢰구간(①의 어림 +0.8~+15.0%p), 함정 11가지, 결과 문장 읽기), `10-7-study-design`(참여 학생만 보는 설계의 문제, 설계 A 등급별 층화 무작위+대기자(명단으로 배정), 설계 B 6개 반 교대(멘토링), 표본 수, 측정 도구·일정, 등급 안 순열 검정 코드와 실제 실행 출력(앱 +6.1 대 대기 +3.4, d=0.37, p=0.138/전체 0.153), 앱으로 되는 것·안 되는 것, 윤리·승인, 보고서 점검표). 05-stats·TOC·10-appendix·10-4·01-1 연결. 2권 누계 약 308k자.
+- 2권 부록 추가(12-10 밤, 사용자 요청): `10-3` 8절 네트워크 확인 명령(ipconfig·curl ipinfo·curl.exe 별명·사설/공인 IP·ping 쓰지 않음, 예시 주소만), `10-2` 증상 3줄, 새 쪽 `10-5-vibe-coding`(대화 한도·자동 요약·/context·/compact·/clear·/memory, 기억은 파일에, 계획→승인→테스트 먼저, 믿기 전에 확인 사례, 외부 쓰기는 사람이, 키·개인정보, 권한 창, Windows 함정, 하루 점검표). TOC·10-appendix·10-4·01-1 연결.
+- 1권 10장 완료(12-10 밤): `10-login-roster`(전체 흐름·login_user 명단 이중 확인), `10-1-oauth`(PKCE 열쇠/자물쇠·exchange_code·서명 쿠키 위조/만료 실측·쿠키 속성), `10-2-guard`(callback·실패 로그 사유 표·wrong_host·iframe target=_top·순수 ASGI Guard·create_app 순서, test_auth 18 OK), `10-3-roster`(allowed_users RLS·handle_new_user·sync_roster·CSV 형식·08 dry-run 실측(가상 CSV)·스크립트 vs 관리자 화면 업로드 비교, test_roster 6 OK). 09-screens 의 'Starlette 앱' → 'FastAPI 앱(Starlette 기반)' 정정. 소스코드 변경 없음.
+- 1권 09장 완료(12-10 밤): `09-screens`(Gradio /app vs HTML 대시보드 역할 분리·mount_gradio_app·Column 구성·queue 30), `09-1-card-flow`(gr.State ctx·view 사전·card_visibility·render_question·on_submit 교사 풀이 통계 제외·lambda 기본값 인자), `09-2-tutor-format`(Tutor·fix_math·break_bogi 12-08 신고·결과/요약 실측), `09-3-images`(12-08 실패 캐시·400 공백 두 번의 수정 이력, test_images), `09-4-dashboards`(라우트/순수 함수 분리·same_site·streak 실측·태권도 띠 실측·class_today 표, 95 tests OK), `09-5-report-button`(on_report_send 스냅숏·submit_report 결과 코드·unique 중복 방지·should_hide·Apps Script, 29 tests OK). 08-4 에 엔진 stuck → mentor_offer 보충. 소스코드 변경 없음.
+- 1권 08장 완료(12-10 밤): `08-grading-engine`(결정형 판정 이유·Rules 표·엔진은 DB 모름·test_engine 31 OK), `08-1-grade`(grade 4단계·parse_choice_set·normalize_answer 표·_unitless/_as_fraction·accepted_answers 는 21 이 넣는 실제 예, ㉠=ㄱ 은 NFKC 덕분), `08-2-latex-sympy`(to_latex 순서·_group·_latex_to_expr 안전장치 4겹·_sym_equal), `08-3-pool`(Pool·usable_levels·로컬 12,788문항 실측 카드 124 열림/1 안 열림·얇은 단원 규칙 변경 이력 12-03 aac824e→12-07 ba036bd→12-08 9d27ba9 M33), `08-4-ladder`(next_question·record_answer·한 세션 따라가기 실측·종료 규칙·public_view 허용 목록·엔진 stuck 과 대시보드 stuck_items 차이). 소스코드 변경 없음.
+- 1권 06장 완료(12-10 밤, 사용자 "1권 남은쪽 이어서 써줘"): `06-curriculum`(결과 표·단일 출처 그림), `06-1-units-yaml`(영역·단원 필드·pilot 과 load_units·test_area_names 5 OK), `06-2-standard-map`(매핑표 열·숫자 105행/54단원·medium 5줄·load_unit_map/normalize_one·보고서 읽기·집필 중 발견한 결함 기록), `06-3-seed-units`(gen_seed_units 실행 결과·validate 검사 4가지 일부러 틀린 YAML 실측 오류·DFS 순환 검사·002 SQL 멱등성과 do $$ 점검·난이도 low/mid/high·반영 순서). gen_seed_units 재실행 결과 동일(md5 c4fac2327a1d8655921002b49f759bc7). 소스코드 변경 없음. 1권 남은 뼈대: 08~12, 13-1~13-3·13 첫 쪽, 14, 15-1~15-5·15 첫 쪽.
+- 2권 10장 부록 완료 → **2권 본문 01~10장 전부 완료**(12-10 밤, 사용자 "10장 진행해줘"): `10-1-workshop`(3시간·6시간 시간표, 진행자 준비물, 사전 안내문), `10-2-troubleshooting`(단계별 증상·원인·해결 표, 본문 근거만), `10-3-commands`(5절의 A·B 한 번에 06 명령은 08-5 가 '안 되는 예' 로 든 것이라 파일마다 따로로 고침, 9장 명령·테스트 수 추가), `10-4-book1-map`(각 쪽 '1권에서 더 보기' 를 모아 양방향 표), `10-appendix`. 함께 고친 것: 2권 테스트 수 376 → 424(현재 압축파일 실측), 1권 01-introduction 규모 표(테스트 파일 26·테스트 433, app 20·scripts 28 파일, 약 1만 4천 줄)·01-4 `Ran 433`. 2권 누계 약 283k자(≈A4 103쪽).
+- 2권 09장 완료(12-10 밤, 사용자 "9장 남은쪽 진행해줘"): `09-operate`(관리자 달력·원칙), `09-1-reports`(학생 신고·자동 숨김 규칙·관리자 상세·판정은 직접 풀기·신고 CSV + `report_lookup.py` 실행 결과·`/report-triage`·Gmail 알림), `09-2-refresh`(손 보정 → 21 `ov_solution_md` → 06 `--refresh --with-solution --dry-run` 실제 출력, CONTENT_COLS, 07 퇴역은 DB 필요라 미확인 표시, 재시작이 필요한 까닭), `09-3-rollover`(①~④, 내보내기 zip 실제 파일 12개, 파기 범위·학교 이름 확인 SQL, 명단 미리보기). 그림 `assets/09-1-*`(6)·`09-3-*`(2) 체험 모드(포트 7872)에서 실제로 신고→숨김→문제 없음 처리하며 캡처. 2권 누계 약 267k자(≈A4 97쪽, 그림 제외).
 - 교재 1권 03-1 공개 SQL 수정(사용자 승인): `verified = true` + 해설 있는 문항만, "처음 안내문은 틀렸고 나중에 고쳤다" 설명 추가.
 - 운영 반영(사용자): ① SQL Editor 에서 010 실행 ② 커밋·`deploy_hf.ps1` ③ (와이파이 제한을 쓸 때) Space Variable `ALLOWED_NETWORKS`=학교 공인 IP, 필요하면 `TRUSTED_PROXY_HOPS` → Restart ④ 학교 와이파이에서 관리자로 `/admin/network` 를 열어 '학교 안' 확인, LTE 휴대폰 학생 계정으로 막히는지 확인.
 
@@ -223,6 +256,10 @@ math20261127/
    - ~~공개 SQL~~ → **12-10 수정**(DEPLOY.md·docs/01·02·03 에 `verified = true` + `coalesce(solution_md,'') <> ''`). 1권 03-1 도 12-10 저녁 수정(사용자 승인, 고친 사실을 본문에 적음). 원래 기록: `docs/01_작업절차서_수학AI튜터.md` 12절·`docs/02_…`·`docs/03_…`·1권 03-1 의 `update questions set status='published', rights_status='cleared' …` 는 001 의 게시 조건(`verified` 참·`solution_md` 있음)을 채우지 않아 실패(적재 행은 모두 verified=false). SQLite 로 같은 CHECK 를 재현해 확인(실제 DB 에서는 미실행). 2권 08-5 에 `verified = true` + 해설 있는 문항만 공개하는 SQL 안내. 운영은 `STUDENT_POOL=draft` 로 보여 주고 있는 것으로 보임(미확인).
    - `08_import_roster.py` 는 UTF-8 CSV 만 읽음(엑셀 기본 CP949 면 UnicodeDecodeError). 관리자 화면 업로드(`app/roster.decode_csv`)는 CP949 도 읽음.
    - `allowed_users`·`classes` 의 `grade` 가 1~3 만 허용 → 초등학교(4~6학년) 명단은 넣을 수 없음.
+   - **`04_normalize_aihub.py` 의 `load_unit_map` 이 같은 코드의 줄을 덮어씀** (12-10 1권 06-2 집필 중 발견): `standard_unit_map.csv` 에 같은 2022 코드가 두 줄(`9수01-02` high 182 / medium 1, `10공수1-01-02` high 24 / medium 21)이라 사전에서 뒤의 medium 줄이 이김 → 보고서 '신뢰도 낮음' 292개(M02 183·U02 45·U08 30·U06 18·U11 16), 실제 판단 필요는 약 86개. 같은 코드 쌍은 모두 같은 단원이라 **단원 배정은 영향 없음**(검토 표시·보고서 숫자만). 고친다면: 테스트 먼저 → 중복 코드는 신뢰도 높은 줄(또는 problem_count 큰 줄) 사용, 단원이 다르면 오류로 멈춤. 사용자 승인 대기.
+   - `engine.next_question` 의 `seen`(예전에 푼 문제 피하기)을 화면(`app/tutor.py` `current`)이 넘기지 않음 → 같은 단원을 다시 고르면 지난번 문제가 다시 나올 수 있음(12-10 1권 08-4 집필 중 확인). 또 `engine.py` 첫 주석의 '문항이 없는 난이도는 thin:<난이도>' 와 달리 `start_session` 은 min_pool(10) 미만인 난이도마다 thin 표시. 고칠지 사용자 결정 대기.
+   - `reports.notify` 는 HTTP 상태만 보고 성공 판단 → Apps Script 는 TOKEN 이 틀려도 200 + 'forbidden' 을 돌려주므로 메일이 안 와도 `[알림 실패]` 가 안 찍힘(12-10 1권 09-5 집필 중 확인, 책에 확인 순서 안내). 고칠지 사용자 결정 대기.
+   - `08_import_roster.py` 는 관리자 줄(name=admin)이 없으면 멈춤 → 학생 CSV 만 따로 올릴 때도 교사 CSV 를 함께 줘야 함(관리자 화면 업로드는 해당 없음, 12-10 1권 10-3 에 안내).
    - 12-08 기록의 운영 M33 카드(하 6·중 4·상 1 = 11)와 지금 로컬 파일(A 2 + B 5 = 7)이 다름. 운영 DB 에 무엇이 더 있는지 미확인(DB 조회는 사용자).
 
 ## 8. 앞으로 할 일·계획
@@ -241,11 +278,14 @@ math20261127/
 - Space 변수 이름(값은 Space 설정에만 있음, 여기 기록하지 않음):
   Secret `SUPABASE_SERVICE_KEY`, `APP_SECRET` / Variable `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `BASE_URL`, `STUDENT_POOL`, `FIGURE_BASE_URL`.
   선택(12-10): `ALLOWED_NETWORKS`(학교 공인 IP, 비우면 와이파이 제한 꺼짐), `TRUSTED_PROXY_HOPS`(기본 1).
+  선택(12-11): Variable `MEAL_SCHOOL`(시도교육청코드:학교코드, 비우면 점심 카드 끔), Secret `NEIS_KEY`(나이스 인증키, 없어도 됨).
   그 밖에 코드가 읽는 이름: `SUPABASE_EBSI_COLUMNS`, `CONCURRENCY`, `LOCAL_QUESTIONS`, `TEACHER_PASSWORD`(개발용), `HOST`, `PORT`.
 - DB 변경·Storage 업로드·git push 는 **사용자가 직접**(작업 원칙). 로컬 개발 실행: `python -m app.main` (로그인 없는 교사 시험 모드).
 - DB 반영 순서 예: `python scripts\06_load_supabase.py --file <적재 파일> --dry-run` 확인 → `--dry-run` 빼고 실행 → Space Restart.
 
 ## 10. 다음 작업에서 가장 먼저 할 일
+
+⏰ **12-11 기말고사가 끝난 뒤 (사용자)**: 학교 와이파이가 시험 기간(12-10·11)에 꺼져 있어 미룸. ① 휴대폰 모바일 데이터 끄고 학교 와이파이 → `https://ipinfo.io/json` 의 `ip`·`org` 확인(12-10 에 본 주소는 이동통신 대역이라 학교 IP 아님) ② (아직이면) Supabase 010 실행 → 커밋 → `deploy_hf.ps1` ③ Space **Secret** `ALLOWED_NETWORKS` → Restart ④ 학교 와이파이에서 관리자 `/admin/network` '학교 안' 확인(아니면 `TRUSTED_PROXY_HOPS`) ⑤ LTE 휴대폰 학생 계정이 막히는지 확인.
 
 0. **12/08 신고 처리 마무리 상태** (12-08 저녁 기준)
    - 끝남: 06 적재, 07 미리보기(퇴역 0), 단원 카드 규칙 배포, 숨김 2개(013134·013156) 다시 공개 → M33 카드 하 6·중 4·상 1 복구.
@@ -253,6 +293,6 @@ math20261127/
    - 사용자: `/admin/reports` 에서 11건 상태를 수정 완료로(그림 신고는 그림 표시 확인 뒤).
    - 신고 목록 '끝난 신고 숨김'은 사용자가 보류(12-09, 필요할 때 다시 요청).
 1. **초등 3~6학년 DB 반영 (사용자)** — Claude 쪽 완료(12-09). ① SQL Editor 에서 `db/002_seed_units.sql` 실행(제약 변경+단원 125) ② Storage figures 버킷 `aihub/b/` 에 `data/aihub_normalized/figures/e3~e6_*.png` 업로드 ③ 06 으로 `data/aihub_elementary/elementary_A_fixed.jsonl`, `elementary_B_sel.jsonl` 적재(--dry-run 먼저) ④ 커밋·deploy_hf.ps1·Space 재시작 ⑤ 학생 계정으로 초등 영역 확인. 이후 07 은 초등 파일도 함께 주거나(정리할 때), A·B 만 줘도 초등은 건드리지 않음.
-2. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~08장 완료 → 다음 09장(운영하며 고치기: 오류 신고·문항 수정 반영과 재시작·학년도 전환). 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
+2. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~10장 완료 → 다음: 1권 남은 '작성 예정' 쪽 채우기(06·08·09·10장 12-10 완료, 다음 11장부터 순서대로) → 압축파일로 1·2권 100% 시험 → (사용자) push·위키독스. 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
 3. 7-4 의 운영 확인 항목 점검.
 4. **학사 일정·와이파이 제한 운영 반영 (사용자)** — 5절 12/10 저녁의 '운영 반영' ①~④. HF 앞 프록시 수는 미확인이라, 학교에서 `/admin/network` 의 프록시 경로를 보고 `TRUSTED_PROXY_HOPS` 를 맞출 것.
