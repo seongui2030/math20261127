@@ -1,6 +1,6 @@
 # PROJECT_STATUS — 수학 AI 튜터 (math20261127)
 
-작성: 2026-12-07 (KST) · 갱신: 2026-12-08 (오류 신고 처리) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
+작성: 2026-12-07 (KST) · 갱신: 2026-12-10 (교재 2권 본문 01~08장 완료, 코드 변경 없음) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
 새 세션은 이 파일 → `AGENTS.md`(작업 규칙) → `docs/` 순서로 읽으면 됩니다.
 
 ---
@@ -74,6 +74,87 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/10 저녁 — ③ 학사 일정 CSV 업로드 · ④ 학교 와이파이에서만 접속 (사용자 승인, 테스트 먼저, 커밋 전)
+
+- 사용자 결정(12-10): ③ 시험 기간은 통계에 '시험'으로 **표시**하고, '앱을 쓰지 않는 날'에도 **포함**(목표 달성률 분모·연속일·미접속에서 뺌) ④ 관리자는 어디서나, **교사는 관리자 허락(기한)이 있을 때만** 학교 밖 접속, 학생은 학교 안에서만.
+- **U** `db/010_calendar_network.sql`: `calendar_exceptions.kind`(holiday·vacation·exam·event, 기본 holiday) + `remote_access`(email → allowed_users on delete cascade, until). 여러 번 실행 안전. **실행은 사용자**.
+- **U** `app/school_calendar.py`: `/admin/calendar` — CSV `시작일,종료일,구분,이름`(영문 머리글·`2026.10.5` 형식·CP949 도) → 미리보기(저장 안 함, 겹친 날 안내, 문제 있으면 행 번호와 함께 막음) → '이대로 저장'(같은 날짜 덮어쓰기 또는 '모두 지우고 바꾸기'). 구분 낱말: 중간고사·기말고사→시험, 여름·겨울방학→방학, 공휴일·대체공휴일·재량휴업일→휴일, 행사·대회 등→행사. 한 줄 최대 120일·파일 최대 1000일. 감사 기록 `calendar_upload`(일 수만).
+- **U** `app/network.py`: `ALLOWED_NETWORKS`(CIDR, 비우면 꺼짐)·`TRUSTED_PROXY_HOPS`(기본 1). `NetworkGuard` 가 /app·/me·/teacher·/admin 에서 역할별로 막음(로그인 화면·/healthz 는 그대로). 접속 IP 는 X-Forwarded-For **오른쪽에서 hops 번째**만 믿음(uvicorn `forwarded_allow_ips="*"` 는 맨 왼쪽=위조 가능 값을 쓰므로 쓰지 않음). 설정값을 못 읽으면 학생·교사 막음(관리자는 들어와 고칠 수 있음). 교사 허락 조회 60초 기억, 조회 실패는 막음.
+- **U** `app/admin_network.py`: `/admin/network` — 켜짐/꺼짐, 허용 주소, '내 접속 IP'(프록시 경로 전체, 학교 안/밖), 교사별 외부 접속 허락(오늘 하루·7일·날짜 지정 최대 90일, 그날 23:59 KST 까지)·취소. 학생에게는 허락 불가. 감사 기록 `remote_grant`(일 수만, 이메일 없음)·`remote_revoke`.
+- **M** `app/store.py`: `calendar_ready`·`calendar_rows`(010 전이면 모두 holiday)·`save_calendar`·`remote_until`·`remote_grants`·`grant_remote`·`revoke_remote`. `exceptions()` 를 1000행 넘어도 다 읽게(`get_all`).
+- **M** `app/dashboards.py`: 관리자 메뉴 '📅 학사 일정'·'🏫 접속 제한', `/admin/stats` 에 '📅 앱을 쓰지 않는 날' 표(월별 앱을 쓰는 날, 시험 n일·방학 n일…), CSV 에 `앱사용일` 열, 새 화면 라우트 연결.
+- **M** `app/server.py`: `ALLOWED_NETWORKS` 가 있을 때만 `NetworkGuard` 연결(체험 모드도 같음).
+- **U** `tests/test_school_calendar.py`(23)·`tests/test_network.py`(25). 학교 저장소 433 통과, 체험 모드 서버로 학생/교사/관리자 × 학교 안/밖 확인(학생·교사 밖 403, 관리자 200).
+- 문서: `practice/docs/연수_Supabase_구글_설정.md`·`practice/README.md` 의 SQL 001~009 → 001~010. 압축파일 다시 만듦(162개, 비밀 검사 통과), 풀어서 424 통과. 교재 2권 01-start·01-2·08-deploy·08-1 도 001~010 으로(1권 12-1 등은 개발 기록이라 그대로).
+- 교재 1권 03-1 공개 SQL 수정(사용자 승인): `verified = true` + 해설 있는 문항만, "처음 안내문은 틀렸고 나중에 고쳤다" 설명 추가.
+- 운영 반영(사용자): ① SQL Editor 에서 010 실행 ② 커밋·`deploy_hf.ps1` ③ (와이파이 제한을 쓸 때) Space Variable `ALLOWED_NETWORKS`=학교 공인 IP, 필요하면 `TRUSTED_PROXY_HOPS` → Restart ④ 학교 와이파이에서 관리자로 `/admin/network` 를 열어 '학교 안' 확인, LTE 휴대폰 학생 계정으로 막히는지 확인.
+
+### 12/10 — 교재 2권 본문 04~07장 (이 저장소 코드 변경 없음)
+
+- 모두 `D:\math20261127_wikidocs_handon\pages` 의 책 페이지만 씀. 실행은 `dist\math-ai-tutor-2022.zip` 을 임시 폴더에 풀어서 함(이 저장소 무변경).
+- 04장(담임: 오늘·반복 오답·상담 메모, `assets/04-*.png` 7장), 05장(관리자 통계·순열 검정, `assets/05-a-*.png` 9장), 06장(예시 데이터 04→21→22→sim→가상 학교, 효과 크기·시드 실험), 07장(실제 AI Hub: 07-2 `--school 중학교` 로 04·21·22, 07-3 단원 고르기).
+- 07장 실제 데이터(중학교) 결과: 04 A 4820 / B 3819 / C 518 → 21 4752행(R4 제외 68, 해설 없음 421) → 22(9개 단원) 남김 1555 / 뺌 391. 21 뒤 A 가 10개 미만이라 그림 문항이 필요한 단원: M17·M22·M25·M26·M30·M33. M33 은 A 2 + B 5 = 7 로 열리지 않음.
+- 책에 넣은 보조 스크립트(연수생이 프로젝트 폴더에 저장해 쓰는 것, 저장소에는 없음): `split_elem.py`(06-3), `school_stats.py`(06-5), `unit_grade.py`·`pick_units.py`(07-3, 단원 골라 A·B 파일을 따로 저장).
+- 08장(내 학교에 배포, 08·08-1~08-6, 약 40k자): Supabase 키 3개·SQL 001~009·003 트리거, 명단 08_import_roster(가짜 CSV 로 --dry-run 검사 결과), 구글 로그인 두 단계 복귀·PKCE(가짜 Supabase 주소로 서버를 띄워 /login/start·wrong_host·healthz 확인), 내 PC 시험(`python -m app.main` 에 07장 중1 파일 → 중학교 복습 영역 하나·단원 13개 캡처), 그림 먼저·`check_figs.py`(가짜 Storage 서버로 시험)·06 을 파일별로·공개 SQL, Space 변수·Dockerfile·deploy_hf.ps1·Logs. 그림 `assets/08-login·08-login-denied·08-local-area·08-local-cards.png`.
+- 2권 누계 약 237k자(≈A4 86쪽, 그림 제외, 뼈대 쪽 포함).
+- (12-10 사용자 요청) 책 이름 변경(최종): 「수학 비서 1권」·「수학 비서 2권」(표지 제목 "수학 비서" + 배지 1권/2권), 부제 "적응형 문항 엔진과 결정형 채점으로 만드는 학교 AI 튜터". 표지 새로 만듦(두 저장소 같은 `tools/make_cover.py --book 1|2`: 크래프트지 바탕·파란 볼펜 선화 아이콘·짙은 갈색 입체 제목·연두 형광펜·하단 '초등학교 ∞ 중학교 ∞ 고등학교'), `cover_prompt.md`·README·제목 언급 갱신. 위키독스 사이트의 책 제목은 사용자가 바꿈.
+- (12-10 사용자 요청) ③ 관리자 학사 일정 CSV 업로드 ④ 교내 와이파이에서만 접속 → 같은 날 저녁 구현(위 절).
+
+### 12/09 — 교재 2권 표지·목차, demo.ps1 한글 깨짐 수정
+
+- 연수 시험(사용자)에서 `scripts\demo.ps1` 의 한글 안내가 깨짐(PowerShell 5.1 이 BOM 없는 UTF-8 .ps1 을 cp949 로 읽음) → **M** `scripts/demo.ps1` UTF-8 BOM 추가, `tests/test_demo.py` 에 BOM 확인 테스트, 압축파일 다시 만듦(안에도 BOM 확인).
+- 교재 2권 추가(사용자 요청): `tools/wikidocs_book_prompt.md`(표지·목차·pages 뼈대 만드는 프롬프트), `pages/01-start.md` 전체 흐름도(일의 흐름·데이터 흐름), 새 쪽 `01-5-env-settings.md`(설정 위치 목록 + 환경변수 20개: 값 예·넣는 곳·코드에서 읽는 곳·쓰임), `07-1-apply.md`(AI Hub 경로 aihub.or.kr > AI 데이터찾기 > 교육 > 조회 > 데이터 > 파일 목록(API다운로드) > AI허브 shell다운로드, aihubshell 은 bash 스크립트 v0.6 → Git Bash, -mode l / l 71859 / d, AIHUB_APIKEY, 조각 합치기, 필요한 zip 만 Expand-Archive), `10-3-commands.md` 명령 모음 표. TOC 54쪽. 데이터셋 키 71859 는 사이트에서 직접 확인 못 함(이 환경에서 AI Hub 접속 불가) → 책에 확인 단계를 넣음.
+- 교재 2권 본문 03장(03~03-5, 멘토·멘티 협동학습) 작성: 체험 모드에서 멘토 장면을 실제로 재현해 캡처(`assets/03-*.png` 8장) — 1반 학생이 같은 문제를 세 번 틀려 반복 오답 → 같은 반 검은띠·신청 멘토(류지율·안결주) 안내 → 배웠어요 기록, 3반(연결 꺼짐)은 "선생님이나 친구에게" 안내, 검은띠 학생의 멘토 신청, 담임 켜기·끄기. 사용자 설계 문서(docs/mentor_mentee_가르치면_배운다.md, 멘티_멘토요청_조건과_절차.md)의 기준(5조건, 순위표 없음, 알림 없음)과 맞춤. 수업 운영 아이디어·안내 문구 예시 포함. 코드 변경 없음.
+- 교재 2권 본문 02장(02~02-5) 작성: 체험 모드를 실제로 띄워 Edge(헤드리스, CDP)로 학생 세션(카드→풀이→오답→두 문제 뒤 재도전→결과·내 기록)과 담임·관리자·통계 화면을 캡처해 `assets/02-*.png` 15장. **캡처 중 발견·수정**: 체험 모드 학생 화면에 "공개된 문제가 없어요"만 나옴(예시 문항이 모두 draft) → **M** `app/demo.py` `setup()` 에 `STUDENT_POOL=draft` 기본값(빈 값을 직접 주면 존중), **M** `tests/test_demo.py` 테스트 추가(그림 폴더 설정 원복 포함). 이전 시험은 응답 코드만 봐서 놓쳤음. 테스트 학교 385·연수생 376 통과, 압축파일 다시 만듦, 문서의 375→376.
+- 교재 2권 본문 01장(01-1~01-4) 작성: 새로 푼 압축파일에서 실제 실행한 출력 사용(테스트 Ran 375 OK, git 첫 커밋 98파일, 같은 곳 재압축 오류와 -Force). 가상환경(.venv) 권장으로 바꾸고 **M** `practice/README.md` 명령 상자·3단계에 `python -m venv .venv` · `Activate.ps1` 추가, 압축파일 다시 만듦. 연수 테스트 수 374→375(BOM 테스트) 반영, 2권 목차 제목에서 숫자 뺌. 주의: 연수생 폴더 시험 중 가상환경 없이 `pip install -r requirements.txt` 를 실행해 이 PC 전역 패키지가 고정 버전(gradio 6.32.0 등)으로 설치됨 — 학교 저장소 테스트 384 통과 확인.
+- 교재 1권에도 같은 내용(사용자 요청): `tools/wikidocs_book_prompt.md`, `01-introduction.md` 전체 흐름도(01~15장·데이터 흐름), 새 쪽 `01-5-env-settings.md`, `03-1-download.md` 에 AI Hub 메뉴 경로 + "2-1. aihubshell 로 내려받고 압축 풀기", 새 쪽 `15-6-commands.md`(장별 명령 표). 1권 TOC 79쪽.
+- 교재 2권 「선생님이 만드는 수학 AI 튜터 실습편」: 사용자가 만든 저장소 `D:\math20261127_wikidocs_handon`(clone 되어 있음)에 README·TOC(10장 53쪽)·pages 뼈대 53개(배울 것·명령·1권 연결, 01-2·02-1 에 Expand-Archive 명령)·표지(`tools/make_cover.py`, 파랑 바탕 1권과 짝)·`tools/cover_prompt.md`·`.gitignore`. 커밋·push 는 사용자.
+
+### 12/09 — 실습 압축파일 4단계: `math-ai-tutor-2022.zip` 만들기 (커밋 전)
+
+- **U** `scripts/make_practice_zip.py`: `python scripts\make_practice_zip.py` → `dist\math-ai-tutor-2022.zip`(2.6 MB, 156개, 맨 위 폴더 하나). 넣는 것: app·scripts·db·configs·tests·assets·Dockerfile·requirements·AGENTS.md·.gitignore·.dockerignore·`.claude/skills`·`tools/review/aihub_ov_all.py`·`report_lookup.py` + `practice/` 연수생 파일 + 새로 만든 `practice_data/`. 빼는 것: data/, 손 보정 묶음·`elementary_ov1.py`(AI Hub 지문 조각), 학교 운영 문서(docs/, PROJECT_STATUS, DEPLOY), 사진·안내물, 만드는 도구와 그 테스트. 검사(걸리면 안 만듦): Supabase secret·publishable 키, JWT, HF 토큰, 실제 프로젝트 주소 모양, 이 PC 의 git 이름·이메일·원격 아이디(스크립트에 적지 않고 실행 때 읽음). 테스트 속 '아이디@gmail.com' 은 압축파일 안에서만 `admin.example@gmail.com` 으로.
+- **U** `practice/`: 연수생용 `README.md`(압축 풀기→설치→테스트→git init/push, 체험 모드, 데이터 실습 명령·예상 결과, 실제 AI Hub 로 바꾸는 법, 폴더 지도), `PROJECT_STATUS.md`(빈 틀), `.env.example`(이름만), `docs/연수_Supabase_구글_설정.md`(각자 Supabase·구글·명단·로컬 로그인·06 적재·Storage 그림·Space 배포 7단계).
+- (사용자 요청) 연수생 README 의 압축 풀기·체험 모드에 `Expand-Archive` → `cd D:\연수\math-ai-tutor-2022` → `pip install` → 테스트(374 OK) → `scripts\demo.ps1` 명령을 반드시 기록. 탐색기 '압축 풀기'의 폴더 겹침, 다른 git 저장소 안에 풀지 말 것, 다시 풀 때 `-Force` 안내. `test_practice_zip` 이 README 에 이 명령이 있는지 확인.
+- **U** `scripts/demo.ps1`: 가상 학교 없으면 만들고, 그 창에서만 운영 Supabase 변수 빼고 `DEMO=on` 실행, 끝나면 DEMO 지움.
+- **M** `app/data_source.py`: `default_local()` — 실제 적재 파일(data/)이 없으면 예시 문항(practice_data/norm)을 기본으로(학교 PC 는 그대로 12,788문항 확인). 연수생 저장소에서 `python -m app.main`·화면 테스트가 바로 돎.
+- **M** `.gitignore`: `!.env.example`, `!practice/.env.example`, `dist/`.
+- **U** `tests/test_practice_zip.py` 9개 + `tests/test_demo.py` 기본 문항 3개. 전체 **383개 통과**.
+- 연수생처럼 검증: 압축을 다른 폴더에 풀어 테스트 **374개 통과**(만드는 도구 테스트 9개 제외), `scripts\demo.ps1` 로 체험 모드 실행 → 관리자 `/admin/stats`·담임 `/teacher`·학생 `/me`·`/app/` 200, 담임·학생의 통계 403.
+- 사용자 확인 필요: 원본 저장소(GitHub)에 `tests/*.py` 의 관리자 시험용 이메일(사용자 gmail)과 `tools/review/elementary_ov1.py`(AI Hub 지문 조각, .gitignore 대상 아님)가 들어 있음. 압축파일에는 없음.
+
+### 12/09 — 문서: 집에서 작업 이어 하기 (사용자 요청으로 docs 추가)
+
+- **U** `docs/010_집에서_작업을_이어서_하려면.md`: ① 학교 PC 재부팅 뒤 Claude 와 대화하기까지(폴더 `D:\math2026113-_pdf` 열기 — memory 가 경로에 묶임, 상태 확인, 작업별 준비, Supabase 키는 창 안에만 있어 재부팅 시 사라짐) ② 집 노트북 환경 만들기(떠나기 전 커밋·push·데이터 복사, 설치, 같은 폴더 구조, clone, 패키지, 데이터, 배포 원격, memory·`CLAUDE.md` 옮기기, 마칠 때 반대로) ③ 자주 막히는 곳. 확인: Supabase 키 3개는 Windows 환경 변수·프로필·`.env`·VS Code 설정 어디에도 없음(창 안에만). `CLAUDE.md` 는 저장소 바깥이라 따로 복사해야 함.
+
+### 12/09 밤 — 실습 압축파일 3단계: 관리자 통계 `/admin/stats` (커밋 전)
+
+- **U** `app/stats.py` (순수 함수): 반×월 표(참여율·정답률·목표 달성률·멘토링, 학교 날짜는 학기 시작~오늘만 셈), 학년×월 표, 순열 검정(5000번·양쪽·시드 고정), Cohen's d, 해석 문장(10건 미만 경고, p<0.05 라도 '단정할 수 없음' 안내), 멘토링 효과 = 도움 받은 학생 vs **멘토 연결 꺼진 반의 같은 상황(한 날 한 단원 2문제 이상 틀림)** 비교 집단(평균 회귀 덜어 냄, 앞뒤 기록 충분한 첫 날), 반 비교(첫 달→마지막 달 학생별 정답률 변화), SVG 꺾은선(dataviz 팔레트 1~3번, 축 하나, 범례+겹치지 않는 끝점 이름표, 점 tooltip, 정수 눈금, 진행 중인 달 '*').
+- **M** `app/dashboards.py`: `/admin/stats`(그래프 4개·표로 보기·효과 분석·학년 선택), `/admin/stats.csv`, 관리자 메뉴 '📊 통계'. **M** `app/store.py`: `mentoring_all()`. **M** `app/demo.py`: `term_start` 도 날짜 이동.
+- **U** `tests/test_stats.py` 19개. 전체 **371개 통과**.
+- 체험 데이터 결과(Edge 화면 캡처로 확인): 효과 ① 도움 89건 55%→61%(+6.8%p) vs 비교 86건 55%→54%(-1.1%p), 차이 +7.9%p, p=0.032, d=0.33 / ② 반 비교 켜진 반 39명 +15.9%p vs 꺼진 반 20명 +8.8%p, p=0.098(유의하지 않음) — 넣은 효과가 있어도 표본이 적으면 검정이 못 잡는다는 교육 사례.
+- 처음 구현에서 찾아 고친 것: 비교 집단이 첫 '틀린 날'의 앞 기록이 모자라면 학생을 통째로 빼서 잘하는 학생만 남던 문제(전 86% → 55%로 맞춰짐), 진행 중인 달·학기 첫 달 목표 달성률이 한 달 전체로 나눠 낮게 나오던 문제, 그래프 글자 작음·이름표 겹침·소수 눈금.
+
+### 12/09 밤 — 실습 압축파일 2단계: 체험 모드 `DEMO=on` (커밋 전)
+
+- **U** `app/demo.py`: `DemoDB`(메모리 안 PostgREST 흉내: eq/neq/in/gt/gte/lt/lte/is, select·order·limit·offset, POST 기본값·on_conflict upsert·중복 409, PATCH/DELETE, rpc 기본값)를 `Store` 의 http 자리에 끼움 → 대시보드·풀이 화면 코드는 운영과 같음. `shift_dates`(마지막 기록이 이번 주가 되게 7일 단위 이동, 요일 유지). 체험 로그인 `/login`(관리자·담임·학생 반별 목록)·`/demo/login?email=`(실제와 같은 서명 쿠키)·`/logout`. `setup()` 이 문항(practice_data/norm)·그림(practice_data/figures) 위치를 잡음. 쓰기는 메모리에만(서버 끄면 사라짐).
+- **U** `scripts/make_demo_school.py`: 예시 문항(04→21→22, `--units M17,M22`) + 가상 중1 3개 반(학생 75·담임 3·관리자 1, `.invalid` 이메일), 2026-09-01~11-30 평일(추석·한글날 제외)을 실제 엔진으로 풀이 → `practice_data/demo_school/db.json`(약 3.6 MB, 풀이 13,507줄·멘토링 385번). 1·2반 멘토 연결 켜짐, 3반 꺼짐. 도움 받은 단원 실력 +0.5 '효과'를 생성기가 넣었음을 `_about`·화면에 밝힘. 결정적(같은 seed → 같은 파일).
+- **M** `app/server.py`: `DEMO=on` 이면 `demo.setup()`·`demo.routes` 사용, 대시보드에 체험 Store 전달. 꺼져 있으면 이전과 같음.
+- **M** `app/main.py`: 로그인 모드의 `STORE` 를 체험 모드면 `demo.store()` 로.
+- **M** `app/dashboards.py`: 체험 모드일 때만 화면 위 안내 한 줄(`_demo_banner`), `import os`.
+- **U** `tests/test_demo.py` 23개. 전체 **352개 통과**.
+- **안전장치(사용자 승인)**: `demo.refuse_on_production()` — `SUPABASE_URL`·`SUPABASE_SERVICE_KEY`·`SUPABASE_PUBLISHABLE_KEY` 중 하나라도 설정된 서버에서는 `DEMO=on` 이어도 중단(`setup()`·`main.py` 에서 먼저 검사). 운영 Space 에 실수로 DEMO 를 넣어도 체험 로그인이 열리지 않음. 실제 실행으로 중단 메시지 확인.
+- 실행 확인(로컬 7871 포트): `/login` 체험 안내·계정 목록, 담임 `/teacher`(25명 현황·띠·상담 후속), 관리자 `/admin`(반별 7일 참여 20·23·21), 학생 `/me`(달력·단원 띠), `/app/` 200, 학생의 `/admin` 403.
+- 실행법: `python scripts\make_demo_school.py` → `$env:DEMO = "on"; python -m app.server` → http://localhost:7860
+
+### 12/09 밤 — 교사 연수용 실습 압축파일 `math-ai-tutor-2022.zip` 1단계: 예시 데이터 (커밋 전)
+
+- 사용자 승인(12-09): ① 예시 데이터 내장 + 실제 AI Hub 는 `--root` 만 바꿔 선택 ② 체험 모드 `DEMO=on` + '각자 Supabase·구글 설정' 따라 하기 문서도 따로 ③ `/admin/stats` 학년·반·월별 그래프·CSV + 멘토링 전후·반 비교 순열 검정(관찰 자료라 인과 단정 금지 안내) ④ 압축파일·저장소 이름 `math-ai-tutor-2022`.
+- **U** `scripts/make_practice_data.py`: AI Hub 와 같은 폴더·파일 이름·JSON 구조의 예시 데이터 생성(원본 글 미사용, 단원 틀에 숫자를 바꿔 만들고 정답은 계산). 단원 8개(E01·E25·M04·M10·M17·M22·U04·U12) × 20 = 160문항, M17·M22 절반은 그림 문항(좌표평면·평행선 그림 PNG). 원천 PNG 아래쪽에 정답·풀이가 찍혀 있음. 연습용 결함을 정해진 자리에 넣음(소문항 번호·정답 번호 빠짐·주관식 정답 앞 번호·소수점 띄어쓰기·HTML/표·오답 상자 빠짐·원본 번호·해설 없음·밀린 숫자). zip 시각 고정이라 매번 같은 바이트. 결과(기본 `practice_data/`, 약 1.8 MB): 04 → A 114·B 20·C 26, 21 → R1 6·R2 12·R6 6, 22 → B 16 남김(해설 없음 4 뺌).
+- **M** `scripts/22_aihub_b_figures.py`: `--raw`(원천 '1.데이터' 폴더), `--fig-dir`(그림 폴더) 인자 추가. 기본값은 이전과 같음(변경 뒤 기본 실행 결과가 `aihub_B_sel.jsonl` 과 바이트 단위로 같음을 확인).
+- **U** `tests/test_practice_data.py` 9개(폴더·이름·JSON 구조, 원천·라벨 짝, 결정성, 등급·단원·단원별 10개 이상, 생성기 정답과 정규화 정답 일치·자기 채점, 결함 표시, 21 규칙, 22 그림 자르기). 전체 **329개 통과**.
+- **M** `.gitignore`: `practice_data/` 제외(생성기로 다시 만들 수 있음, 압축파일에는 생성해서 넣음).
+- 다음: ② 체험 모드(가상 학교 3개 반×25명·3개월 기록 생성 포함) → ③ `/admin/stats`·효과 분석 → ④ `scripts/make_practice_zip.py` → ⑤ 책 수정·연수 진행안·Supabase 따라 하기 문서.
+
 ### 12/09 — 초등 3~6학년 추가 (커밋 전, DB 반영은 사용자)
 
 - 결과: AI Hub 초등 8,052문항 → **3,381문항**(글자 A 1,571 + 그림 B 1,810, 그림 1,985장). 영역 4개(초등 3~6학년), 단원 48개 E01~E48 '이름 (n학기)'. 47개 단원 카드 표시(E10 분수(2학기)는 6문항이라 숨김). 난이도 대부분 하.
@@ -122,7 +203,7 @@ math20261127/
 
 ## 6. 현재 정상 작동하는 기능 (확인 범위)
 
-- 자체 테스트: `python -m unittest discover -s tests` → **320개 통과** (2026-12-09). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
+- 자체 테스트: `python -m unittest discover -s tests` → **385개 통과** (2026-12-09, 실습 예시 데이터·체험 모드·통계·압축파일 테스트 추가). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
 - HF Space 배포본: `space/main` = `79c4b93 deploy 2026-12-07 11:11` (12/07 커밋까지 반영된 것으로 보임). 운영 화면의 기능별 동작은 미확인.
 
 ## 7. 해결되지 않은 문제
@@ -131,11 +212,23 @@ math20261127/
 2. `d:\math2026113-_pdf\PROJECT_STATUS.md]` (상위 폴더, 파일 이름 끝에 `]`) — 이전 요청 문구가 저장된 잘못된 파일로 보임. 지우지 않았음(사용자 확인 필요).
 3. **운영 DB·배포가 로컬 보정본보다 뒤처짐** (12/08 신고로 드러남): 신고된 정답이 원본 `aihub_A.jsonl` 값이고, 산점도 그림이 화면에 안 나옴. 배포된 `/admin/reports.csv` 에 `source_ref` 열이 없어 앱도 예전 버전으로 보임. 확인 SQL·순서는 `data/review/report_triage_20261208.md`.
 4. 운영 확인이 필요한 항목(미확인): Storage `figures/aihub/b/` 그림 950장 업로드 여부, `db/007_mentoring.sql` 실행 여부(12/04 Codex 기록상 RLS 확인됨), A 세트 23차 보정분 `06 --refresh --with-solution` 반영 여부.
+5. **책을 쓰며 찾은 앱·스크립트 한계 (12-10, 코드 미변경, 고칠지 사용자 결정 대기)**
+   - 멘토 연결 스위치(`class_settings`)는 덮어쓰기라 켜고 끈 이력이 없음 → 통계의 켬/끔 비교는 현재 상태로만 분류.
+   - `22` 는 `solution_missing` 등 SKIP_FLAGS 를 손 보정보다 먼저 봐서, 해설 없는 그림 문항은 손 보정으로 살릴 수 없음.
+   - `21` 은 `--out` 폴더가 없으면 오류(만들지 않음).
+   - `06` 은 한 번 실행 안에서 추가 열 구성이 다른 행을 뺌 → A(추가 열 없음)와 B(`figure_paths`)를 한 파일에 섞거나 `--file` 에 함께 주면 뒤쪽 B 문항이 "추가 열 구성 불일치"로 제외됨. 파일별로 따로 실행하면 정상(책 07-3 에 안내).
+   - `22` 기본 `--units` 에 M25·M30 이 없음(기본값으로 돌리면 두 단원 카드 안 열림).
+   - 1권 04-1·15-6 의 `04 --root $D`(학교급 없음)는 초등까지 받은 폴더에서 돌리면 초등이 섞임. 1권은 고치지 않는 원칙이라 2권에서 `--school` 을 항상 붙이도록 안내.
+   - ~~연수 문서 6단계 A·B 한 번에 적재~~ → **12-10 수정**: 그림 먼저 → A·B 파일별 06(빠졌으면 B 만 다시 실행하면 16개 들어감) + 공개 SQL 보정. 압축파일 다시 만듦(156개, 비밀 검사 통과), 학교 385·풀어서 376 통과, 풀어서 문서 명령 dry-run A 114·B 16 제외 0 확인.
+   - ~~공개 SQL~~ → **12-10 수정**(DEPLOY.md·docs/01·02·03 에 `verified = true` + `coalesce(solution_md,'') <> ''`). 1권 03-1 도 12-10 저녁 수정(사용자 승인, 고친 사실을 본문에 적음). 원래 기록: `docs/01_작업절차서_수학AI튜터.md` 12절·`docs/02_…`·`docs/03_…`·1권 03-1 의 `update questions set status='published', rights_status='cleared' …` 는 001 의 게시 조건(`verified` 참·`solution_md` 있음)을 채우지 않아 실패(적재 행은 모두 verified=false). SQLite 로 같은 CHECK 를 재현해 확인(실제 DB 에서는 미실행). 2권 08-5 에 `verified = true` + 해설 있는 문항만 공개하는 SQL 안내. 운영은 `STUDENT_POOL=draft` 로 보여 주고 있는 것으로 보임(미확인).
+   - `08_import_roster.py` 는 UTF-8 CSV 만 읽음(엑셀 기본 CP949 면 UnicodeDecodeError). 관리자 화면 업로드(`app/roster.decode_csv`)는 CP949 도 읽음.
+   - `allowed_users`·`classes` 의 `grade` 가 1~3 만 허용 → 초등학교(4~6학년) 명단은 넣을 수 없음.
+   - 12-08 기록의 운영 M33 카드(하 6·중 4·상 1 = 11)와 지금 로컬 파일(A 2 + B 5 = 7)이 다름. 운영 DB 에 무엇이 더 있는지 미확인(DB 조회는 사용자).
 
 ## 8. 앞으로 할 일·계획
 
 - **초등 3~6학년 추가** (12-09 시작): 원본 `D:\AIHub_Data\download\…\TS_/TL_/VS_/VL_01~04`. 라벨에 학년·학기·2022 성취기준 코드가 있어 `standard_unit_map.csv` 방식으로 단원 연결. 손볼 곳: `04` 의 `PATTERNS`(zip.part0)·`GRADE_CODE`·단원 id 정규식, `curriculum_units.yaml`, `standard_unit_map.csv`, `gen_seed_units.py` 의 `EXPECTED`, `data_source.DEFAULT_LOCAL`.
-- **위키독스 전자책** "선생님이 만드는 수학 AI 튜터": 저장소 `D:\math20261127_wikidocs` (표지·TOC 14장·뼈대 68쪽 12-09 생성). 페이지마다 핵심 소스코드+설명 필수.
+- **위키독스 전자책** 「수학 비서 1권」(옛 이름 "선생님이 만드는 수학 AI 튜터"): 저장소 `D:\math20261127_wikidocs` (표지·TOC 14장·뼈대 68쪽 12-09 생성). 페이지마다 핵심 소스코드+설명 필수.
 - 자연어 의미 검색(임베딩): `docs/008_자연어_의미검색_설계서.md` (설계만 있음).
 - 교과 확장: `docs/006_교과AI튜터_확장_설계와_절차.md`.
 - EBSi 확률과 통계 외 과목 확장, AI Hub B 세트 나머지 단원은 필요 시 `22` 의 `--units` 로.
@@ -147,6 +240,7 @@ math20261127/
 - Dockerfile 기본 환경: `HOST=0.0.0.0 PORT=7860 TUTOR_AUTH=on DATA_SOURCE=supabase`, 실행 `python -m app.server`.
 - Space 변수 이름(값은 Space 설정에만 있음, 여기 기록하지 않음):
   Secret `SUPABASE_SERVICE_KEY`, `APP_SECRET` / Variable `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `BASE_URL`, `STUDENT_POOL`, `FIGURE_BASE_URL`.
+  선택(12-10): `ALLOWED_NETWORKS`(학교 공인 IP, 비우면 와이파이 제한 꺼짐), `TRUSTED_PROXY_HOPS`(기본 1).
   그 밖에 코드가 읽는 이름: `SUPABASE_EBSI_COLUMNS`, `CONCURRENCY`, `LOCAL_QUESTIONS`, `TEACHER_PASSWORD`(개발용), `HOST`, `PORT`.
 - DB 변경·Storage 업로드·git push 는 **사용자가 직접**(작업 원칙). 로컬 개발 실행: `python -m app.main` (로그인 없는 교사 시험 모드).
 - DB 반영 순서 예: `python scripts\06_load_supabase.py --file <적재 파일> --dry-run` 확인 → `--dry-run` 빼고 실행 → Space Restart.
@@ -159,5 +253,6 @@ math20261127/
    - 사용자: `/admin/reports` 에서 11건 상태를 수정 완료로(그림 신고는 그림 표시 확인 뒤).
    - 신고 목록 '끝난 신고 숨김'은 사용자가 보류(12-09, 필요할 때 다시 요청).
 1. **초등 3~6학년 DB 반영 (사용자)** — Claude 쪽 완료(12-09). ① SQL Editor 에서 `db/002_seed_units.sql` 실행(제약 변경+단원 125) ② Storage figures 버킷 `aihub/b/` 에 `data/aihub_normalized/figures/e3~e6_*.png` 업로드 ③ 06 으로 `data/aihub_elementary/elementary_A_fixed.jsonl`, `elementary_B_sel.jsonl` 적재(--dry-run 먼저) ④ 커밋·deploy_hf.ps1·Space 재시작 ⑤ 학생 계정으로 초등 영역 확인. 이후 07 은 초등 파일도 함께 주거나(정리할 때), A·B 만 줘도 초등은 건드리지 않음.
-2. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에).
+2. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~08장 완료 → 다음 09장(운영하며 고치기: 오류 신고·문항 수정 반영과 재시작·학년도 전환). 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
 3. 7-4 의 운영 확인 항목 점검.
+4. **학사 일정·와이파이 제한 운영 반영 (사용자)** — 5절 12/10 저녁의 '운영 반영' ①~④. HF 앞 프록시 수는 미확인이라, 학교에서 `/admin/network` 의 프록시 경로를 보고 `TRUSTED_PROXY_HOPS` 를 맞출 것.

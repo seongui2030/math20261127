@@ -159,10 +159,14 @@ class Guard:
 
 
 def create_app():
-    cfg = auth.Config.from_env()
-    missing = cfg.problems()
-    if missing:
-        sys.exit("[중단] 환경변수가 필요합니다: " + ", ".join(missing))
+    from app import demo
+    if demo.enabled():                                  # 체험 모드: Supabase·구글 없이 가상 학교로 (app/demo.py)
+        cfg = demo.setup()
+    else:
+        cfg = auth.Config.from_env()
+        missing = cfg.problems()
+        if missing:
+            sys.exit("[중단] 환경변수가 필요합니다: " + ", ".join(missing))
     os.environ["TUTOR_AUTH"] = "on"                      # 화면(main.py)이 로그인 모드로 만들어지게 함
     os.environ["APP_SECRET"] = cfg.secret
     from fastapi import FastAPI
@@ -173,13 +177,26 @@ def create_app():
     if n_hidden:
         print(f"[오류 신고] 숨긴 문항 {n_hidden}개를 학생 출제에서 뺐어요.")
     app = FastAPI()
-    for path, fn in build_routes(cfg):
-        app.add_route(path, fn, methods=["GET"])
+    if demo.enabled():
+        for path, fn, methods in demo.routes(cfg, demo.db()):
+            app.add_route(path, fn, methods=methods)
+    else:
+        for path, fn in build_routes(cfg):
+            app.add_route(path, fn, methods=["GET"])
     from app import dashboards
-    for path, fn, methods in dashboards.routes(cfg, on_mentor_change=ui.clear_mentor_cache,
+    for path, fn, methods in dashboards.routes(cfg, store=ui.STORE if demo.enabled() else None,
+                                               on_mentor_change=ui.clear_mentor_cache,
                                                question_pool=ui.TUTORS["student"].pool):
         app.add_route(path, fn, methods=methods)
     app.add_middleware(Guard, secret=cfg.secret)
+    from app import network                              # 학교 와이파이에서만 (ALLOWED_NETWORKS 가 있을 때만 켜짐)
+    nets, bad, hops = network.settings_from_env()
+    if nets or bad:
+        from app.store import Store
+        grant_store = ui.STORE if demo.enabled() else Store(cfg)
+        app.add_middleware(network.NetworkGuard, secret=cfg.secret, nets=nets, bad=bad, hops=hops,
+                           grant_lookup=grant_store.remote_until)
+        print(f"[접속 제한] 켜짐: 학교 주소 {len(nets)}개, 프록시 {hops}단" + (f", 읽지 못한 값 {len(bad)}개(학생·교사 막힘)" if bad else ""))
     extra = {k: v for k, v in ui.LAUNCH_CSS.items() if k in inspect.signature(gr.mount_gradio_app).parameters}
     return gr.mount_gradio_app(app, ui.demo, path="/app", **extra)
 

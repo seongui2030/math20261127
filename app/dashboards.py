@@ -13,6 +13,7 @@ import html
 import base64
 import csv
 import io
+import os
 import re
 import urllib.parse
 import uuid
@@ -179,6 +180,14 @@ def md_html(text) -> str:
     return re.sub("\x01(\\d+)\x01", lambda m: tables[int(m.group(1))], h)
 
 
+def _demo_banner() -> str:
+    """체험 모드(DEMO=on)일 때만 화면 위에 안내 한 줄."""
+    if os.environ.get("DEMO", "").strip().lower() != "on":
+        return ""
+    from app import demo
+    return '<p class="card" style="background:#fff4d6">' + esc(demo.BANNER) + "</p>"
+
+
 def layout(title: str, user: dict, body: str, status: int = 200, math: bool = False) -> HTMLResponse:
     nav = ['<a href="/app">✏️ 문제 풀기</a>', '<a href="/me">📅 내 기록</a>']
     if user["role"] == "student":
@@ -187,13 +196,16 @@ def layout(title: str, user: dict, body: str, status: int = 200, math: bool = Fa
         nav.append('<a href="/teacher">👩‍🏫 교사</a>')
     if user["role"] == "admin":
         nav.append('<a href="/admin">🛠️ 관리자</a>')
+        nav.append('<a href="/admin/stats">📊 통계</a>')
         nav.append('<a href="/admin/reports">🚩 오류 신고</a>')
+        nav.append('<a href="/admin/calendar">📅 학사 일정</a>')
+        nav.append('<a href="/admin/network">🏫 접속 제한</a>')
         nav.append('<a href="/admin/year">📦 학년도 전환</a>')
     who = esc(((user.get("label") or "") + " " + (user.get("name") or "")).strip()) + " (" + ROLE_KO.get(user["role"], "") + ") · <a href=\"/logout\">로그아웃</a>"
     page = ('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(title) +
             ' · 수학 AI 튜터</title><style>' + CSS + '</style>' + (KATEX_HEAD if math else "") + '</head><body><nav>' + "".join(nav) +
-            '<span class="who">' + who + '</span></nav><main>' + body + '</main></body></html>')
+            '<span class="who">' + who + '</span></nav><main>' + _demo_banner() + body + '</main></body></html>')
     return HTMLResponse(page, status_code=status)
 
 
@@ -667,6 +679,124 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                         " / ".join(r["note"] for r in g["rows"] if r.get("note")), g["last_at"]])
         return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="question_reports.csv"'})
+
+    # ---------------------------------------------------------- 관리자 통계 (app/stats.py)
+    def stats_data(user: dict, grade: str | None):
+        """(반 x 월 표, 학년 x 월 표, 멘토링 효과, 반 비교, 학급 목록, 연결 켜진 반)"""
+        from app import stats as S
+        settings = store.school_settings() or {}
+        since = date.fromisoformat(str(settings["term_start"])) if settings.get("term_start") else today_kst() - timedelta(days=200)
+        classes = [c for c in store.classes_for(user) if not grade or str(c["grade"]) == grade]
+        studs = store.students_of([c["id"] for c in classes])
+        rows = store.answers_all(since)
+        ment = store.mentoring_all()
+        cal = store.calendar_rows()
+        exc = {r["exception_date"] for r in cal}
+        on = {c["id"] for c in classes if store.class_mentoring_on(c["id"])}
+        start = since if settings.get("term_start") else None
+        table = S.class_month_table(rows, studs, ment, exc, start=start, until=today_kst())
+        for r in table:                                   # 앱을 쓰는 날(평일 - 학사 일정). 목표 달성률의 분모
+            r["school_days"] = S.school_days_in_month(r["month"], exc, start, today_kst())
+        return (table, S.grade_month_table(table), S.mentoring_effect(rows, ment, studs, on),
+                S.class_change(rows, studs, on), classes, on, cal)
+
+    def admin_stats(request: Request):
+        from app import stats as S
+        user = user_of(request)
+        if not user:
+            return need_login()
+        if user["role"] != "admin":
+            return forbidden(user)
+        grade = request.query_params.get("grade") or None
+        try:
+            table, gtable, eff, chg, classes, on, cal = stats_data(user, grade)
+        except StoreError:
+            return sorry(user)
+        months = sorted({r["month"] for r in table})
+        names = {c["id"]: label(c) for c in classes}
+        one_grade = len({c["grade"] for c in classes}) == 1
+        short = {c["id"]: (f"{c['class_no']}반" if one_grade else label(c)) for c in classes}   # 그래프 이름표는 짧게
+        ongoing = today_kst().isoformat()[:7]
+        pct = lambda v: "-" if v is None else f"{v * 100:.0f}%"
+        charts = []
+        for key, title, is_pct in (("participation", "참여율", True), ("accuracy", "정답률", True),
+                                   ("goal_rate", "목표 달성률", True), ("mentoring", "멘토링 횟수", False)):
+            series = {short[c["id"]]: [next((r[key] for r in table if r["class_id"] == c["id"] and r["month"] == m), None)
+                                       for m in months] for c in classes}
+            charts.append('<div class="card"><h3>' + title + "</h3>" +
+                          (S.line_chart(title, months, series, percent=is_pct, ongoing=ongoing) if months else "<p>기록이 없어요.</p>") + "</div>")
+        trs = "".join("<tr><td>" + esc(names.get(r["class_id"], r["class_id"])) + ("" if r["class_id"] in on else " (멘토 꺼짐)") +
+                      "</td><td>" + r["month"] + "</td><td>" + str(r["students"]) + "</td><td>" + str(r["active"]) + " (" + pct(r["participation"]) +
+                      ")</td><td>" + str(r["answers"]) + "</td><td>" + pct(r["accuracy"]) + "</td><td>" + pct(r["goal_rate"]) +
+                      "</td><td>" + str(r["mentoring"]) + "</td></tr>" for r in table)
+        gtrs = "".join("<tr><td>" + str(r["grade"]) + "학년</td><td>" + r["month"] + "</td><td>" + str(r["students"]) + "</td><td>" +
+                       pct(r["participation"]) + "</td><td>" + str(r["answers"]) + "</td><td>" + pct(r["accuracy"]) + "</td><td>" +
+                       pct(r["goal_rate"]) + "</td><td>" + str(r["mentoring"]) + "</td></tr>" for r in gtable)
+        head = "<tr><th>{}</th><th>월</th><th>학생</th><th>참여</th><th>푼 문제</th><th>정답률</th><th>목표 달성률</th><th>멘토링</th></tr>"
+
+        def grp(name, g):
+            return ("<tr><td>" + name + "</td><td>" + str(g["n"]) + "</td><td>" + pct(g["pre"]) + "</td><td>" + pct(g["post"]) +
+                    "</td><td>" + ("-" if g["gain"] is None else f"{g['gain'] * 100:+.1f}%p") + "</td></tr>")
+        d_txt = lambda d: "-" if d is None else f"{d:.2f}"
+        from app import school_calendar as SC
+        msum = SC.month_summary(cal, months)
+        sdays = {r["month"]: r["school_days"] for r in table}
+        off = ('<div class="card scroll"><h3>📅 앱을 쓰지 않는 날 (학사 일정)</h3>'
+               '<p class="muted">관리자 <a href="/admin/calendar">학사 일정</a>에 올린 시험·방학·휴일·행사 날(평일)은 '
+               "목표 달성률의 분모(앱을 쓰는 날)에서 빠져요. 그래서 시험 기간에 접속이 줄어도 목표 달성률이 떨어져 보이지 않아요.</p>"
+               "<table><tr><th>월</th><th>앱을 쓰는 날</th><th>앱을 쓰지 않는 날(평일)</th></tr>" +
+               "".join("<tr><td>" + m + "</td><td>" + str(sdays.get(m, 0)) + "일</td><td>" +
+                       (SC.summary_text(msum[m]) or "-") + "</td></tr>" for m in months) + "</table></div>") if months else ""
+        effect = ('<div class="card"><h2>🤝 멘토링 효과 살펴보기</h2>'
+                  '<p>① <b>도움 받은 학생</b>(멘토 연결이 켜진 반)과, 멘토 연결이 꺼진 반에서 <b>같은 상황</b>'
+                  '(한 날 한 단원에서 2문제 이상 틀림)이 생긴 학생을 같은 방법으로 비교합니다. '
+                  '전 = 그날 이전 그 단원 최근 10문제, 후 = 그날 이후 처음 10문제의 정답률.</p>'
+                  '<table><tr><th>집단</th><th>사례</th><th>전</th><th>후</th><th>향상</th></tr>' +
+                  grp("도움 받은 학생", eff["mentored"]) + grp("같은 상황·도움 없음(비교)", eff["comparison"]) + "</table>"
+                  "<p><b>판단</b>: " + esc(S.interpret(eff["diff"], eff["p"], eff["mentored"]["n"], eff["comparison"]["n"])) +
+                  " 효과 크기 d = " + d_txt(eff["d"]) + "</p>"
+                  "<p>② <b>반 비교</b>: 학생마다 " + esc(str(chg["first"])) + " 와 " + esc(str(chg["last"])) +
+                  " 의 정답률 차이(각 달 5문제 이상 푼 학생)를 비교합니다.</p>"
+                  '<table><tr><th>집단</th><th>학생</th><th>첫 달</th><th>마지막 달</th><th>향상</th></tr>' +
+                  grp("멘토 연결 켜진 반", chg["on"]) + grp("멘토 연결 꺼진 반", chg["off"]) + "</table>"
+                  "<p><b>판단</b>: " + esc(S.interpret(chg["diff"], chg["p"], chg["on"]["n"], chg["off"]["n"])) +
+                  " 효과 크기 d = " + d_txt(chg["d"]) + "</p>"
+                  '<p class="muted">p 값은 순열 검정(집단 이름표를 5000번 섞어 비교)으로 구했습니다. '
+                  "학교 기록은 실험이 아니라 관찰 자료라서, 차이가 의미 있어 보여도 원인을 단정하지 말고 "
+                  "담임 의견·학생 면담과 함께 판단하세요. 원인을 더 분명히 보려면 반별로 멘토 연결을 몇 주씩 번갈아 켜고 끄는 방법이 있습니다.</p></div>")
+        grades = sorted({c["grade"] for c in store.classes_for(user)})
+        flt = ('<form method="get" action="/admin/stats"><select name="grade"><option value="">전체 학년</option>' +
+               "".join(f'<option value="{g}"{" selected" if str(g) == grade else ""}>{g}학년</option>' for g in grades) +
+               '</select> <button>보기</button> <a href="/admin/stats.csv' + (f"?grade={grade}" if grade else "") +
+               '">⬇️ CSV 내려받기</a></form>')
+        body = ('<h1>📊 학습 통계</h1><div class="card">' + flt + "</div>" +
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:8px">' + "".join(charts) + "</div>" +
+                ('<p class="muted">* 진행 중인 달: 아직 끝나지 않아 푼 문제·멘토링 횟수가 적게 보입니다. '
+                 "비율(참여율·정답률·목표 달성률)은 오늘까지의 날짜로 계산합니다.</p>" if ongoing in months else "") +
+                '<div class="card scroll"><details><summary>표로 보기 (반 x 월)</summary><table>' + head.format("반") + trs +
+                '</table></details><details><summary>표로 보기 (학년 x 월)</summary><table>' + head.format("학년") + gtrs +
+                "</table></details></div>" + off + effect)
+        return layout("학습 통계", user, body)
+
+    def admin_stats_csv(request: Request):
+        user = user_of(request)
+        if not user:
+            return need_login()
+        if user["role"] != "admin":
+            return forbidden(user)
+        try:
+            table, _, _, _, classes, on, _cal = stats_data(user, request.query_params.get("grade") or None)
+        except StoreError:
+            return sorry(user)
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["학년", "반", "월", "멘토연결", "학생수", "참여학생", "참여율", "푼문제", "정답률", "목표달성률", "멘토링", "앱사용일"])
+        r4 = lambda v: "" if v is None else f"{v:.4f}"
+        for r in table:
+            w.writerow([r["grade"], r["class_id"], r["month"], "켜짐" if r["class_id"] in on else "꺼짐", r["students"], r["active"],
+                        r4(r["participation"]), r["answers"], r4(r["accuracy"]), r4(r["goal_rate"]), r["mentoring"], r["school_days"]])
+        return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="learning_stats.csv"'})
 
     def stuck_mentors(user: dict, unit_id: str):
         """다시 풀기 화면의 멘토: (학급 id, [멘토]) — 풀이 화면(app.main.mentor_offer)과 같은 규칙.
@@ -1142,7 +1272,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             return sorry(user)
         return RedirectResponse("/admin?msg=" + ("user_ok" if ok else "user_bad"), status_code=303)
 
-    from app import admin_year                         # 📦 학년도 전환 (db/009)
+    from app import admin_network, admin_year, school_calendar   # 학년도 전환(009) · 학사 일정·접속 제한(010)
     return [("/me", me, ["GET"]), ("/me/stuck", stuck_list, ["GET"]),
             ("/me/stuck/question", stuck_question, ["GET"]), ("/me/stuck/retry", stuck_retry, ["POST"]),
             ("/me/stuck/mentor", stuck_mentor, ["POST"]),
@@ -1150,4 +1280,5 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             ("/admin/reports.csv", admin_reports_csv, ["GET"]), ("/admin/reports/action", admin_report_action, ["POST"]),
             ("/me/mentor", me_mentor, ["POST"]), ("/teacher", teacher, ["GET"]),
             ("/teacher/student", teacher_student, ["GET"]), ("/teacher/note", teacher_note, ["POST"]),
-            ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"])] + admin_year.routes(cfg, store)
+            ("/teacher/mentoring", teacher_mentoring, ["POST"]), ("/admin", admin, ["GET"]), ("/admin/user", admin_user, ["POST"]),
+            ("/admin/stats", admin_stats, ["GET"]), ("/admin/stats.csv", admin_stats_csv, ["GET"])] + admin_year.routes(cfg, store) +         school_calendar.routes(cfg, store) + admin_network.routes(cfg, store)

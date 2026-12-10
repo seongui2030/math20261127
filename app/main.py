@@ -51,7 +51,10 @@ AREAS = load_areas()
 STORE = None
 if AUTH_ON:                                              # 정식 실행에서만 Supabase 에 풀이 기록을 남김
     from app.store import Store  # noqa: E402
-    STORE = Store(auth.Config.from_env())
+    from app import demo  # noqa: E402
+    if demo.enabled():
+        demo.refuse_on_production()                     # 운영 키가 있는 서버에서는 체험 모드 거부
+    STORE = demo.store() if demo.enabled() else Store(auth.Config.from_env())   # 체험 모드는 가상 학교 DB(app/demo.py)
 
 LATEX = [{"left": "$$", "right": "$$", "display": True}, {"left": "$", "right": "$", "display": False},
          {"left": "\\[", "right": "\\]", "display": True}, {"left": "\\(", "right": "\\)", "display": False}]

@@ -3,6 +3,7 @@ r"""AI Hub B 세트(그림이 꼭 필요한 문항) 중 카드가 비는 단원�
 
     python scripts\22_aihub_b_figures.py                 # -> data/aihub_normalized/aihub_B_sel.jsonl + figures/
     python scripts\22_aihub_b_figures.py --units M17,M22  # 단원 바꾸기
+    python scripts\22_aihub_b_figures.py --raw "<1.데이터 폴더>" --fig-dir <그림 폴더>   # 원천 위치·그림 위치 바꾸기
 
 왜 따로 하나
     B 세트는 문제에 그림이 있어야 풀리는데(needs_figure) 그림 파일이 없어서 DB 에 넣지 않았던 문항이다.
@@ -114,7 +115,7 @@ def apply_rules(r: dict, o: dict, cnt: Counter, strict: bool = False) -> str | N
 
 
 def main():
-    global SRC, OUT, OV
+    global SRC, OUT, OV, RAW, FIG_DIR
     ap = argparse.ArgumentParser()
     ap.add_argument("--units", default=UNITS, help="쉼표로 단원 id. 'all' 이면 단원 제한 없음 (초등은 all)")
     ap.add_argument("--no-figures", action="store_true", help="그림을 다시 자르지 않음(이미 있으면)")
@@ -122,8 +123,11 @@ def main():
     ap.add_argument("--out", type=Path, default=OUT, help="결과 (제외 목록은 같은 폴더 aihub_B_sel_excluded.jsonl)")
     ap.add_argument("--ov", type=Path, default=OV, help="손 보정 덮어쓰기 파일")
     ap.add_argument("--strict", action="store_true", help="초등용 자동 점검(21 --strict 와 같음)")
+    ap.add_argument("--raw", type=Path, default=RAW,
+                    help="원천 이미지 zip 이 있는 '1.데이터' 폴더 (예: practice_data/aihub_sample/3.개방데이터/1.데이터)")
+    ap.add_argument("--fig-dir", type=Path, default=FIG_DIR, help="잘라 낸 그림을 둘 폴더")
     a = ap.parse_args()
-    SRC, OUT, OV = a.src, a.out, a.ov
+    SRC, OUT, OV, RAW, FIG_DIR = a.src, a.out, a.ov, a.raw, a.fig_dir
     units = None if a.units == "all" else set(a.units.split(","))
     ov = {}
     if OV.exists():

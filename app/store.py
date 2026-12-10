@@ -93,9 +93,54 @@ class Store:
 
     def exceptions(self) -> set[str]:
         try:
-            return {r["exception_date"] for r in self.get("calendar_exceptions?select=exception_date")}
+            return {r["exception_date"] for r in self.get_all("calendar_exceptions?select=exception_date&order=exception_date.asc")}
         except StoreError:
             return set()
+
+    # ---------------------------------------------------------- 학사 일정 (db/010)
+    #   학생이 앱을 쓰지 않는 날. kind: holiday(휴일) · vacation(방학) · exam(시험) · event(행사)
+    def calendar_ready(self) -> bool:
+        """010 SQL 을 실행했는지 (kind 열을 읽을 수 있는지)."""
+        return self._try_get("calendar_exceptions?select=kind&limit=1", None) is not None
+
+    def calendar_rows(self) -> list[dict]:
+        """[{exception_date, title, kind}] 날짜순. 010 전(kind 열 없음)이면 모두 holiday 로 본다."""
+        try:
+            rows = self.get_all("calendar_exceptions?select=exception_date,title,kind&order=exception_date.asc")
+        except StoreError:
+            rows = self.get_all("calendar_exceptions?select=exception_date,title&order=exception_date.asc")
+        return [{"exception_date": str(r["exception_date"])[:10], "title": r.get("title") or "",
+                 "kind": r.get("kind") or "holiday"} for r in rows]
+
+    def save_calendar(self, rows: list[dict], replace: bool = False) -> bool:
+        """같은 날짜는 덮어쓴다. replace=True 면 기존 일정을 모두 지운 뒤 넣는다."""
+        if replace and not self.send("DELETE", "calendar_exceptions?exception_date=gte.1900-01-01", None):
+            return False
+        for i in range(0, len(rows), 200):
+            if not self.send("POST", "calendar_exceptions?on_conflict=exception_date", rows[i:i + 200],
+                             prefer="resolution=merge-duplicates,return=minimal"):
+                return False
+        return True
+
+    # ---------------------------------------------------------- 교사 외부 접속 허락 (db/010)
+    def remote_until(self, email: str) -> datetime | None:
+        """그 교사의 '학교 밖 접속' 허락 기한. 없으면 None. 조회 실패(표 없음 포함)는 StoreError."""
+        rows = self.get(f"remote_access?email=eq.{urllib.parse.quote((email or '').lower(), safe='')}&select=until&limit=1")
+        return datetime.fromisoformat(str(rows[0]["until"]).replace("Z", "+00:00")) if rows else None
+
+    def remote_grants(self) -> dict[str, datetime]:
+        """{이메일: 기한} (지난 것 포함). 표가 없으면 빈 dict."""
+        rows = self._try_get("remote_access?select=email,until&order=until.desc&limit=1000", [])
+        return {r["email"]: datetime.fromisoformat(str(r["until"]).replace("Z", "+00:00")) for r in rows}
+
+    def grant_remote(self, email: str, until: datetime, by: str) -> bool:
+        return self.send("POST", "remote_access?on_conflict=email",
+                         {"email": email.lower(), "until": until.isoformat(), "granted_by": by,
+                          "granted_at": datetime.now(timezone.utc).isoformat()},
+                         prefer="resolution=merge-duplicates,return=minimal")
+
+    def revoke_remote(self, email: str) -> bool:
+        return self.send("DELETE", "remote_access?email=eq." + urllib.parse.quote(email.lower(), safe=""), None)
 
     # ---------------------------------------------------------- 학급·학생 (허용 명단 기준)
     #   로그인한 적 없는 학생도 학급에 보이도록, 학급과 학생 목록은 allowed_users 로 만든다.
@@ -315,6 +360,13 @@ class Store:
         for r in rows:
             out[r["mentor_id"]] = out.get(r["mentor_id"], 0) + 1
         return out
+
+    def mentoring_all(self) -> list[dict]:
+        """관리자 통계용 멘토링 기록 전체 (표가 없으면 빈 목록)."""
+        try:
+            return self.get_all("mentoring_log?select=mentor_id,mentee_id,unit_id,day,created_at&order=created_at.asc")
+        except StoreError:
+            return []
 
     def learned_count(self, uid: str) -> int:
         rows = self._try_get(f"mentoring_log?mentee_id=eq.{urllib.parse.quote(uid)}&select=id&limit=10000", [])

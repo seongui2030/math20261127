@@ -157,8 +157,9 @@
 - **완료 기준**: 확인자 이름·날짜·근거(조항)가 기록되고, 열 범위(단원/학년)가 정해졌다.
 ```sql
 -- 사람이 확인한 뒤에만 실행 (열 단원만)
-update questions set status='published', rights_status='cleared'
-where source='aihub' and status='draft' and unit_id in ('…');
+update questions set verified = true, status = 'published', rights_status = 'cleared'
+where source='aihub' and status='draft' and unit_id in ('…')
+  and coalesce(solution_md, '') <> '';  -- verified·해설 조건: questions 의 게시 CHECK(001) 때문에 status 만 바꾸면 실패함
 ```
 
 ### A7. DB 적재 에이전트

@@ -18,13 +18,25 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_AIHUB = ROOT / "data" / "aihub_normalized"
-_AIHUB_A = _AIHUB / "aihub_A_fixed.jsonl" if (_AIHUB / "aihub_A_fixed.jsonl").exists() else _AIHUB / "aihub_A.jsonl"
-_ELEM = ROOT / "data" / "aihub_elementary"            # 초등 3~6학년 (21·22 --strict 결과)
-DEFAULT_LOCAL = ",".join(str(p) for p in [_AIHUB_A, _AIHUB / "aihub_B_sel.jsonl",
-                                          _ELEM / "elementary_A_fixed.jsonl", _ELEM / "elementary_B_sel.jsonl",
-                                          *(ROOT / "data" / "ebsi" / "load" / f"ebsi_h{g}.jsonl" for g in (1, 2, 3))]
-                         if p == _AIHUB_A or p.exists())
+
+
+def default_local(root: Path = ROOT) -> str:
+    """기본 문항 파일 목록(쉼표). 실제 적재 파일(data/)이 있으면 그것을, 없으면 연수용 예시 문항(practice_data/norm)을 쓴다.
+    둘 다 없으면 실제 A 파일 경로를 돌려줘 '문항 파일이 없습니다' 오류가 분명히 나게 한다."""
+    aihub = root / "data" / "aihub_normalized"
+    a = aihub / "aihub_A_fixed.jsonl" if (aihub / "aihub_A_fixed.jsonl").exists() else aihub / "aihub_A.jsonl"
+    if not a.exists():
+        practice = [root / "practice_data" / "norm" / f for f in ("aihub_A_fixed.jsonl", "aihub_B_sel.jsonl")]
+        if practice[0].exists():
+            return ",".join(str(p) for p in practice if p.exists())
+    elem = root / "data" / "aihub_elementary"            # 초등 3~6학년 (21·22 --strict 결과)
+    return ",".join(str(p) for p in [a, aihub / "aihub_B_sel.jsonl",
+                                     elem / "elementary_A_fixed.jsonl", elem / "elementary_B_sel.jsonl",
+                                     *(root / "data" / "ebsi" / "load" / f"ebsi_h{g}.jsonl" for g in (1, 2, 3))]
+                    if p == a or p.exists())
+
+
+DEFAULT_LOCAL = default_local()
 UNITS_YAML = ROOT / "configs" / "curriculum_units.yaml"
 
 COLUMNS = ("id,source,source_ref,grade_code,unit_id,difficulty,qtype,stem_md,choices,"

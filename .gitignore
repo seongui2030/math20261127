@@ -1,11 +1,17 @@
 # ── 학생 개인정보·원본 데이터·비밀값은 절대 올리지 않습니다 ──
 data/
+#   실습 예시 데이터 (scripts/make_practice_data.py 로 다시 만듦. .gitignore 는 줄 끝 주석을 못 쓰므로 윗줄에 적음)
+practice_data/
 *.csv
 !configs/*.csv
 *.jsonl
 load_failed.jsonl
 .env
 .env.*
+!.env.example
+!practice/.env.example
+#   연수용 압축파일 결과 (scripts/make_practice_zip.py)
+dist/
 *.key
 *.pem
 secrets*.toml

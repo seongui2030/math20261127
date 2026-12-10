@@ -75,8 +75,9 @@ Supabase → Authentication → **URL Configuration**
 - **A. 빠른 방법**: Space Variable `STUDENT_POOL` = `draft`. 학생에게도 검수 전 문제가 모두 나옵니다. 정답·해설이 검수 전이고(해설이 없는 문제는 "준비 중"으로 나옴), AI Hub 이용 조건도 확인 전이라는 점을 감수하는 선택입니다.
 - **B. 권장 방법**: AI Hub 이용 조건을 확인한 뒤, 학생에게 열 문항만 공개로 바꿉니다. Supabase SQL Editor 에서 (범위를 좁혀서 실행하세요):
   ```sql
-  update questions set status = 'published', rights_status = 'cleared'
-  where source = 'aihub' and status = 'draft' and unit_id in ('U01','U02');   -- ← 열 단원만
+  update questions set verified = true, status = 'published', rights_status = 'cleared'
+  where source = 'aihub' and status = 'draft' and unit_id in ('U01','U02')   -- ← 열 단원만
+    and coalesce(solution_md, '') <> '';  -- verified·해설 조건: questions 의 게시 CHECK(001) 때문에 status 만 바꾸면 실패함
   ```
   이 경우 `STUDENT_POOL` 은 비워 둡니다. 서버를 다시 시작해야(Space → Settings → Restart) 반영됩니다.
 
