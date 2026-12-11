@@ -9,7 +9,8 @@
   해당없음 + '방학'(방학식 제외)   -> vacation
   해당없음 + 고사·시험·평가        -> exam     (12-10 결정: 시험 기간도 앱을 쓰지 않는 날)
   해당없음 + 그 밖의 행사          -> info     (표시만: 수업하는 날이라 목표 계산에 넣음)
-  일부 학년만 해당                 -> info     (지금 앱은 학교 전체 기준이라 표시만)
+  일부 학년만 + 고사·시험·평가      -> exam     (12-11 사용자 결정: 일부 학년만의 시험도 시험)
+  일부 학년만 해당(그 밖)          -> info     (지금 앱은 학교 전체 기준이라 표시만)
 한 날짜에 일정이 여러 개면 강한 구분 하나(방학 > 휴일 > 시험 > 행사 > 표시만)와 이름 모음으로 한 줄.
 """
 from __future__ import annotations
@@ -113,8 +114,8 @@ def classify(r: dict) -> str | None:
     sb = str(r.get("SBTR_DD_SC_NM") or "")
     if not name or "토요휴업" in name:
         return None
-    if not all_grades(r):
-        return "info"
+    if not all_grades(r):                                # 일부 학년: 시험만 시험, 나머지는 표시만
+        return "exam" if any(w in name for w in EXAM_WORDS) else "info"
     vacation = "방학" in name and "방학식" not in name.replace(" ", "")
     if sb == "공휴일":
         return "holiday"

@@ -1,6 +1,6 @@
 # PROJECT_STATUS — 수학 AI 튜터 (math20261127)
 
-작성: 2026-12-07 (KST) · 갱신: 2026-12-11 (오늘 점심 카드 추가·테스트 452개 통과, 커밋 전 / 학사 일정 운영 반영 확인) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
+작성: 2026-12-07 (KST) · 갱신: 2026-12-11 오후 (점심 카드 614f03e·나이스 학사일정 862270e 커밋·배포(space 09:15) / 일부 학년 시험=시험 482개 통과·**커밋 전** / 연간 일정 평가 과제·평가 문서 4종·1권 15-8·2권 10-9, teacher 폴더 비공개) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
 새 세션은 이 파일 → `AGENTS.md`(작업 규칙) → `docs/` 순서로 읽으면 됩니다.
 
 ---
@@ -74,7 +74,7 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
-### 12/11 — 🍱 오늘 점심(중식) 카드: /me·/teacher·/admin (사용자 승인, 테스트 먼저, 커밋 전)
+### 12/11 — 🍱 오늘 점심(중식) 카드: /me·/teacher·/admin (사용자 승인, 테스트 먼저, 사용자 커밋 614f03e·배포)
 
 - 사용자 결정(12-11): 학생·교사·관리자 세 화면에 넣고, **열량**과 **알레르기 정보**(접힌 줄, 메뉴별 알레르기 이름)도 표시.
 - 자료: 나이스 교육정보 개방포털 `mealServiceDietInfo`(공식 API). skoologic 화면은 긁지 않음(구조 변경·남의 사이트 자동 수집 문제). 보내는 값은 학교 코드·날짜뿐.
@@ -84,7 +84,13 @@ math20261127/
 - 실제 API 확인(12-11, 키 없이): 12-11·12-01 중식·열량·알레르기 정상(12-01 은 skoologic 화면과 일치), 일요일 12-13 은 '급식 없음'.
 - 운영 반영(사용자): 커밋 → `deploy_hf.ps1` → Space **Variable** `MEAL_SCHOOL=R10:8750450` (선택: Secret `NEIS_KEY`) → Restart.
 
-### 12/11 오후 — 🏫 나이스 학사일정 불러오기 + 달력에 일정 이름 (사용자 승인, 테스트 먼저, 커밋 전)
+### 12/11 — 일부 학년만의 시험도 '시험' (사용자 결정, 테스트 먼저, 커밋 전)
+
+- 사용자 결정(12-11): '2학기 기말고사(1,2)'처럼 일부 학년만 Y 인 일정도 이름에 고사·시험·평가가 있으면 **exam**(앱을 쓰지 않는 날). 그 밖의 일부 학년 일정은 그대로 info.
+- **M** `tests/test_neis_schedule.py`: `test_some_grades_exam_is_exam` 추가(빨강 FAIL 1 확인), 일부 학년 info 테스트를 시험 아닌 일정으로, 초등 6개 학년 테스트를 재량휴업일로. **M** `app/neis_schedule.py`: `classify` 의 일부 학년 줄 한 줄. **M** `app/school_calendar.py`(설명 문장·주석), `db/011_calendar_info.sql`(주석만, SQL 동작 같음). 전체 **482개 통과**.
+- 함께 고침: 2권 5_schedule_task 규칙표 R2·teacher 풀이·숨은 테스트(M4 12-08 → exam), 1권 15-8 장면 10 추가·그림 다시 찍음, 2권 10-9, 평가 문서 01·02·03(논술 1 사례를 '기말고사(1,2) exam / 3학년 현장체험학습 info'로) PDF 다시 만듦, zip 다시 만듦. 키트 빨강 8 · 풀이 21 OK · 풀이 = 앱 merge(예시 20행) 확인.
+
+### 12/11 오후 — 🏫 나이스 학사일정 불러오기 + 달력에 일정 이름 (사용자 승인, 테스트 먼저, 사용자 커밋 862270e·배포 09:15)
 
 - 사용자 결정(12-11, 추천안 셋 다): ① 수업하는 날의 행사 = **표시만**(info, 앱 사용일 계산에 넣음) ② 일부 학년 일정 = **표시만** ③ 관리자 **[나이스에서 불러오기] → 미리보기(저장분과 비교) → 저장**(자동 동기화 아님). CSV 업로드는 보충용으로 유지.
 - 확인한 사실: 나이스 `SchoolSchedule` 은 **인증키 없이는 5건만**(쪽을 넘겨도 같은 5건). 이 학교 2026학년도 170건. 사용자가 Space Secret `NEIS_KEY` 저장·Restart 완료(12-11). 이 PC 에는 키가 없어 실제 일정 대조는 배포 뒤 미리보기에서.
@@ -94,7 +100,7 @@ math20261127/
 - **M** `app/store.py`: `exceptions()` 는 `kind=neq.info`(010 전이면 예전 방식), `save_calendar(..., span)` 기간 삭제, `month_cells` 의 titles 가 {title, kind} 도 받음. **M** `app/dashboards.py`: `/me`·담임 학생 상세 달력 칸에 일정 이름(6글자+…, 전체는 title, 구분 색), 관리자 통계 분모는 `off_days`. **M** `app/meal.py`: `NEIS_SCHOOL` 을 먼저 읽고 없으면 `MEAL_SCHOOL`. **M** `DEPLOY.md`: 변수 표.
 - **U** `scripts/neis_schedule_preview.py`: 이 PC 에서 키를 환경변수로 주고 분류 결과·CSV 와 비교(DB 에 안 씀).
 - **U** `tests/test_neis_schedule.py`(26개), **M** `tests/test_dashboards.py`(달력 이름 3개), `tests/test_meal.py`(설정 끔 시험에 NEIS_SCHOOL 도 비움). 전체 **481개 통과**.
-- ⚠️ 결정 ②의 결과: 나이스에 '2학기 기말고사(1,2)'처럼 **1·2학년만** 표시된 시험은 '표시만'이 되어 앱 사용일에서 빠지지 않음(지금 CSV 에서는 시험으로 뺐음). 사용자 확인 필요 — 바꾸려면 '시험은 일부 학년이어도 시험' 규칙 한 줄. 지금은 CSV 로 같은 날을 시험으로 다시 올리면 덮어씀(단, 나이스를 다시 불러오면 또 덮어씀).
+- (12-11 해결: 일부 학년 시험 = 시험으로 결정, 위 절) ~~결정 ②의 결과: 나이스에 '2학기 기말고사(1,2)'처럼 **1·2학년만** 표시된 시험은 '표시만'이 되어 앱 사용일에서 빠지지 않음(지금 CSV 에서는 시험으로 뺐음). 사용자 확인 필요 — 바꾸려면 '시험은 일부 학년이어도 시험' 규칙 한 줄. 지금은 CSV 로 같은 날을 시험으로 다시 올리면 덮어씀(단, 나이스를 다시 불러오면 또 덮어씀).~~
 - 운영 반영(사용자): Supabase `011` 실행 → 커밋 → deploy_hf.ps1 → Space Variable `NEIS_SCHOOL` → `/admin/calendar` 나이스 불러오기 → 미리보기 비교 확인 → 저장.
 
 ### 12/11 — 점심 카드 개발 기록을 1·2권 부록에 수록 + 실습 zip (앱 코드는 예시 값만 변경)
@@ -105,6 +111,16 @@ math20261127/
 - 확인(12-11): zip 을 Expand-Archive 로 풀어 1_red `FAILED (errors=16)` · 2_green `OK` 16 · 3_practice `FAILED (errors=6)` · 풀이 `OK` 23 · preview --offline 정상. 4단계는 실습 압축파일(dist, 424)에 적용해 빨강 3 → 초록 19 → 전체 443 OK, 체험 모드 /me·/teacher·/admin 카드 확인. 망가뜨리기(쇠고기→소고기)는 FAIL 2개.
 - 배포 순서(테스트→커밋→deploy_hf.ps1→Space Variable MEAL_SCHOOL→확인표→되돌리기→GitHub push)를 1권 15-7 장면 11(11-1~11-5)·2권 10-8 7단계(7-1~7-5)·zip 4_app_integration/README 6절에 추가. 2권 명령은 압축파일을 git 저장소로 만든 뒤 status 4파일·443 OK 로 확인.
 - 참고: Git Bash `unzip` 으로 실습 압축파일을 풀면 한글 파일 이름이 깨져 `make_demo_school.py` 가 실패함(Expand-Archive 는 정상, 책 안내대로면 문제없음).
+
+### 12/11 — 학교 연간 일정: 1·2권 부록 + 학생 평가 과제 + 평가 문서 4종 (이 저장소 코드 변경 없음)
+
+- 사용자 요청(12-11): 연간 일정을 1·2권에 추가, 점심 카드 다음에 학생이 연간 일정을 바이브 코딩할 수 있는지 평가하는 자료(교육과정·교사 질문·이원목적분류표·논술형·채점 기준표), 예시 파일 3개(과정안내서·CNN 수행평가·생성형AI프로젝트 인정교과서)의 **서식을 그대로** 사용.
+- 1권 `D:\math20261127_wikidocs`: **U** `pages/15-8-vibe-tdd-schedule.md`(나이스 학사일정 개발 기록, 장면 1~9 + 남은 질문·역할 표·되돌아보기, 실제 코드와 설명), **U** `assets/15-8-neis-preview.png`·`15-8-me-calendar.png`, **M** `TOC.md`·`pages/15-appendix-troubleshooting.md`.
+- 2권 `D:\math20261127_wikidocs_handon`: **U** `pages/10-9-schedule-assessment.md`(학생 1~6단계 + 선생님: 평가 문서·차시·채점 방법), **U** `assets/10-9-*.png` 2장, **M** `TOC.md`·`pages/10-appendix.md`.
+- 학생 과제 **U** `downloads/meal-card-tdd/5_schedule_task/`: `README.md`(규칙표 R1~R9·M1~M4), `schedule.py`(빈 틀), `test_schedule.py`(예시 8개), `show.py`, `활동지.md`, `samples/schedule_sample.json`(가짜 학교 20행). **M** `downloads/meal-card-tdd/README.md`(폴더 표), zip 다시 만듦(25파일 49KB, 코드·키 검사 통과).
+- 교사용 **U** `downloads/schedule-assessment/`: `01_교육과정`·`02_교사질문예시`·`03_수행평가_이원목적분류표_채점기준`·`04_교사연수_과정안내서`(각 .html·.pdf, Edge 로 PDF), `README.md`, `teacher/`(풀이·숨은 테스트 13개·예시 json). 학교 이름·연수원·문의처는 ○○ 빈칸.
+- 확인(12-11): 5_schedule_task 처음 `FAILED (errors=8)`, 풀이로 예시 8 + 숨은 13 = 21 `OK`, 책의 예시 테스트 2개 통과, show.py 20행 → 17일. **풀이와 앱 `app/neis_schedule.merge` 가 예시 20행에서 같은 결과**. 1권 15-8 의 회귀 숫자는 실제 실행 `Ran 481 tests in 16.694s OK`. 03 수행평가 1쪽 표는 원본처럼 한 쪽에 들어가게 조정.
+- 2권 `.gitignore` 에 `downloads/schedule-assessment/teacher/` 추가(12-11 사용자 요청, 주석 포함) → 풀이·숨은 테스트는 push 되지 않음(git check-ignore 로 확인). 10-9·schedule-assessment/README 에 '공개본에는 없음' 안내. 배포 방식은 사용자 결정(12-11) **1번: 요청한 선생님에게 교사 확인 뒤 메일로 보냄**(책에 메일 주소는 적지 않음). 원본은 이 PC 에만 있으므로 사용자가 USB 에 복사해 보관(`Copy-Item -Recurse …\teacher E:\평가자료\schedule-teacher`). 성취기준 [12생인02-02]·[12생인02-05]는 인정 교과서 문구 인용, [12학일…]은 학교 자율 성취기준 **예시**로 표시.
 
 ### 12/11 — 학사 일정·와이파이 운영 상태 (코드 변경 없음)
 
@@ -250,8 +266,10 @@ math20261127/
 
 ## 6. 현재 정상 작동하는 기능 (확인 범위)
 
-- 자체 테스트: `python -m unittest discover -s tests` → **385개 통과** (2026-12-09, 실습 예시 데이터·체험 모드·통계·압축파일 테스트 추가). 테스트는 FakeStore 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
-- HF Space 배포본: `space/main` = `79c4b93 deploy 2026-12-07 11:11` (12/07 커밋까지 반영된 것으로 보임). 운영 화면의 기능별 동작은 미확인.
+- 자체 테스트: `python -m unittest` → **482개 통과** (2026-12-11, 작업 트리 기준: 점심 카드·나이스 학사일정·일부 학년 시험 규칙 포함). 테스트는 FakeStore·DemoDB 등 가짜 저장소를 쓰며 운영 DB 검증은 아님.
+- HF Space 배포본: `space/main` = `eb91d10 deploy 2026-12-11 09:15` — app·db·tests 가 `862270e` 와 같음(점심 카드 + 나이스 학사일정 배포됨). 일부 학년 시험 규칙 변경(커밋 전)은 아직 배포 안 됨.
+- 사용자 완료(12-11): Supabase `011` 실행, Space Variable `NEIS_SCHOOL` 추가, `MEAL_SCHOOL` 삭제.
+- 미확인: 운영 화면 나이스 미리보기 건수(키가 있으면 170건 안팎)·저장 여부, 변수 바꾼 뒤 점심 카드 표시.
 
 ## 7. 해결되지 않은 문제
 
@@ -307,6 +325,7 @@ math20261127/
    - 사용자: `/admin/reports` 에서 11건 상태를 수정 완료로(그림 신고는 그림 표시 확인 뒤).
    - 신고 목록 '끝난 신고 숨김'은 사용자가 보류(12-09, 필요할 때 다시 요청).
 1. **초등 3~6학년 DB 반영 (사용자)** — Claude 쪽 완료(12-09). ① SQL Editor 에서 `db/002_seed_units.sql` 실행(제약 변경+단원 125) ② Storage figures 버킷 `aihub/b/` 에 `data/aihub_normalized/figures/e3~e6_*.png` 업로드 ③ 06 으로 `data/aihub_elementary/elementary_A_fixed.jsonl`, `elementary_B_sel.jsonl` 적재(--dry-run 먼저) ④ 커밋·deploy_hf.ps1·Space 재시작 ⑤ 학생 계정으로 초등 영역 확인. 이후 07 은 초등 파일도 함께 주거나(정리할 때), A·B 만 줘도 초등은 건드리지 않음.
-2. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~10장 완료 → 다음: 1권 남은 '작성 예정' 쪽 채우기(06·08·09·10장 12-10 완료, 다음 11장부터 순서대로) → 압축파일로 1·2권 100% 시험 → (사용자) push·위키독스. 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
-3. 7-4 의 운영 확인 항목 점검.
-4. **학사 일정·와이파이 제한 운영 반영 (사용자)** — 5절 12/10 저녁의 '운영 반영' ①~④. HF 앞 프록시 수는 미확인이라, 학교에서 `/admin/network` 의 프록시 경로를 보고 `TRUSTED_PROXY_HOPS` 를 맞출 것.
+2. **나이스 학사일정 반영 (사용자)**: (862270e 커밋·배포, 011 실행, NEIS_SCHOOL 추가·MEAL_SCHOOL 삭제 완료 12-11) 남은 것: 규칙 변경 5파일 커밋(`git add PROJECT_STATUS.md app/neis_schedule.py app/school_calendar.py db/011_calendar_info.sql tests/test_neis_schedule.py`) → deploy_hf.ps1 → `/admin/calendar` 나이스 미리보기 확인(기말고사(1,2)가 시험인지) → 저장 → 학생 달력·점심 카드 확인. 일부 학년 시험은 시험으로 결정됨(12-11). 1권 15-8·2권 10-9·평가 문서 4종은 완료(12-11), 학교에서 ○○ 빈칸 채워 쓰기.
+3. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~10장 완료 → 다음: 1권 남은 '작성 예정' 쪽 채우기(06·08·09·10장 12-10 완료, 다음 11장부터 순서대로) → 압축파일로 1·2권 100% 시험 → (사용자) push·위키독스. 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
+4. 7-4 의 운영 확인 항목 점검.
+5. **학사 일정·와이파이 제한 운영 반영 (사용자)** — 5절 12/10 저녁의 '운영 반영' ①~④. HF 앞 프록시 수는 미확인이라, 학교에서 `/admin/network` 의 프록시 경로를 보고 `TRUSTED_PROXY_HOPS` 를 맞출 것.

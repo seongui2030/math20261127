@@ -38,7 +38,8 @@ BAD_KEY = {"RESULT": {"CODE": "ERROR-290", "MESSAGE": "인증키가 유효하지
 
 
 class ClassifyTest(unittest.TestCase):
-    """추천안(12-11 사용자 승인): 수업일 행사·일부 학년 일정은 '표시만', 공휴일·휴업일·전 학년 시험은 앱을 쓰지 않는 날."""
+    """추천안(12-11 사용자 승인): 수업일 행사·일부 학년 일정은 '표시만', 공휴일·휴업일·시험은 앱을 쓰지 않는 날.
+    12-11 사용자 결정: 일부 학년만의 시험(예 '2학기 기말고사(1,2)')도 시험."""
 
     def k(self, *a, **kw):
         return NS.classify(row("20261005", *a, **kw))
@@ -57,15 +58,20 @@ class ClassifyTest(unittest.TestCase):
 
     def test_some_grades_only_is_info(self):
         self.assertEqual(self.k("기초학력진단검사(1,2학년)", grades="12"), "info")
-        self.assertEqual(self.k("3학년 모의고사", grades="3"), "info")
         self.assertEqual(self.k("개교기념일", "휴업일", grades="12"), "info")
+        self.assertEqual(self.k("3학년 겨울방학", "휴업일", grades="3"), "info")
+
+    def test_some_grades_exam_is_exam(self):
+        self.assertEqual(self.k("2학기 기말고사(1,2)", grades="12"), "exam")
+        self.assertEqual(self.k("3학년 모의고사", grades="3"), "exam")
+        self.assertEqual(self.k("전국연합학력평가", grades="12"), "exam")
 
     def test_no_grade_flags_means_whole_school(self):
         self.assertEqual(self.k("중간고사", grades=""), "exam")
 
     def test_elementary_uses_six_grades(self):
-        self.assertEqual(self.k("중간평가", grades="123", level="초등학교"), "info")
-        self.assertEqual(self.k("중간평가", grades="123456", level="초등학교"), "exam")
+        self.assertEqual(self.k("재량휴업일", "휴업일", grades="123", level="초등학교"), "info")
+        self.assertEqual(self.k("재량휴업일", "휴업일", grades="123456", level="초등학교"), "holiday")
 
     def test_saturday_closure_skipped(self):
         self.assertIsNone(self.k("토요휴업일", "휴업일"))
