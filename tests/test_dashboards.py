@@ -9,7 +9,7 @@ from starlette.routing import Route
 from app import auth, belts, dashboards
 from app.engine import Pool
 from app.server import Guard
-from app.store import Store, today_kst
+from app.store import Store, StoreError, today_kst
 
 CFG = auth.Config(supabase_url="https://x.supabase.co", auth_key="k", service_key="sb_secret_k",
                   secret="s" * 32, base_url="http://localhost:7860")
@@ -42,6 +42,7 @@ class FakeStore(Store):
         return True
 
     def exceptions(self): return set()
+    def calendar_rows(self): return getattr(self, "cal", [])
     def classes_for(self, user): return self.classes if user["role"] == "admin" or user["uid"] == "t1" else []
     def students_of(self, ids): return [s for s in self.students if s["class_id"] in ids]
     def answers_of(self, uid, since): return [r for r in self.rows if r["student_id"] == uid]
@@ -975,6 +976,34 @@ class TestMealCard(unittest.TestCase):
     def test_not_on_other_pages(self):
         r, m = self.page("/me/stuck", cookie_for("s1", "student"), self.CARD)
         self.assertNotIn(self.CARD, r["text"])
+
+
+
+class TestCalendarTitles(unittest.TestCase):
+    """학사 일정(나이스·CSV)의 이름이 학생 /me 와 담임의 학생 상세 달력 칸에 보인다."""
+
+    def setUp(self):
+        self.store = FakeStore()
+        self.store.cal = [{"exception_date": TODAY, "kind": "info", "title": "체육대회"}]
+        self.app = make_app(self.store)
+
+    def test_me_calendar_shows_event_name(self):
+        r = run(call(self.app, "/me", cookies=cookie_for("s1", "student")))
+        self.assertEqual(r["status"], 200)
+        self.assertRegex(r["text"], r'title="체육대회( · 오늘의 띠: [^"]+)?"')
+        self.assertIn("k-info", r["text"])
+
+    def test_teacher_student_detail_shows_event_name(self):
+        r = run(call(self.app, "/teacher/student", cookies=cookie_for("t1", "teacher"), query="id=s1"))
+        self.assertEqual(r["status"], 200)
+        self.assertRegex(r["text"], r'title="체육대회( · 오늘의 띠: [^"]+)?"')
+
+    def test_calendar_failure_does_not_break_page(self):
+        def boom():
+            raise StoreError("x")
+        self.store.calendar_rows = boom
+        r = run(call(self.app, "/me", cookies=cookie_for("s1", "student")))
+        self.assertEqual(r["status"], 200)
 
 
 if __name__ == "__main__":

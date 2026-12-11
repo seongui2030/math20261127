@@ -9,12 +9,17 @@
 빠집니다(app.store.is_school_day). 시험 기간은 통계 화면에 '시험'으로 따로 표시합니다. 토·일은 원래 빠지므로 집계에서 세지 않습니다.
 
 순서: 파일 올리기 -> 미리보기(저장 안 함) -> '이대로 저장'. 파일은 서버에 저장하지 않고 미리보기 표만 메모리에 10분 둡니다.
+
+[나이스에서 불러오기] (app/neis_schedule.py, 12-11): 학교 코드(NEIS_SCHOOL)와 인증키(NEIS_KEY)로 한 학년도 일정을 받아
+같은 미리보기 -> 저장 흐름으로 넣습니다. 미리보기에 저장된 일정과의 차이(새로 생김·바뀜·없어짐)를 보여 줍니다.
+수업하는 날의 행사와 일부 학년 일정은 'info'(표시만, db/011): 달력에 이름만 보이고 앱 사용일 계산에서는 빼지 않습니다.
 규칙: 관리자만. 모든 POST 는 같은 사이트 요청만.
 """
 from __future__ import annotations
 
 import csv
 import io
+import os
 import re
 import secrets
 import time
@@ -25,15 +30,17 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
 from app import auth
+from app import neis_schedule as NS
 from app import roster as RO
-from app.dashboards import esc, form_of, layout, same_site
+from app.dashboards import esc, form_of, layout, same_site, today_kst
 from app.store import StoreError
 
-KIND_KO = {"exam": "시험", "vacation": "방학", "holiday": "휴일", "event": "행사"}
-KIND_COLOR = {"exam": "#fde68a", "vacation": "#bfdbfe", "holiday": "#fecaca", "event": "#ddd6fe"}
+KIND_KO = {"exam": "시험", "vacation": "방학", "holiday": "휴일", "event": "행사", "info": "표시만"}
+KIND_COLOR = {"exam": "#fde68a", "vacation": "#bfdbfe", "holiday": "#fecaca", "event": "#ddd6fe", "info": "#d1fae5"}
+DISPLAY_ONLY = "info"            # 앱을 쓰는 날(수업일)인데 달력에 이름만 보이는 일정
 MAX_SPAN = 120                   # 한 줄의 기간 (일)
 MAX_DAYS = 1000                  # 한 파일에서 만들어지는 날 수
-PENDING: dict[str, tuple[str, list[dict], float]] = {}     # 미리보기 표 -> (관리자 id, 행, 만료 시각)
+PENDING: dict[str, tuple] = {}     # 미리보기 표 -> (관리자 id, 행, 만료 시각, {'source': 'csv'|'neis', 'span': (시작, 끝)|None})
 PENDING_TTL = 600
 
 HEADERS = {"시작일": "start", "start": "start", "종료일": "end", "end": "end",
@@ -47,6 +54,8 @@ def kind_of(word: str) -> str | None:
         return None
     if w in KIND_COLOR:
         return w
+    if "표시" in w or w == "일정":                   # 표시만(수업하는 날): 달력에 이름만
+        return "info"
     if "시험" in w or "고사" in w or "평가" in w:
         return "exam"
     if "방학" in w:
@@ -107,7 +116,7 @@ def parse_calendar(text: str) -> tuple[list[dict], list[str]]:
             problems.append(f"{n}행({esc(title)}): 한 줄의 기간은 {MAX_SPAN}일까지예요.")
             continue
         if kind is None:
-            problems.append(f"{n}행({esc(title)}): 구분은 시험·방학·휴일·행사 중 하나로 적어 주세요.")
+            problems.append(f"{n}행({esc(title)}): 구분은 시험·방학·휴일·행사·표시만 중 하나로 적어 주세요.")
             continue
         d = start
         while d <= end:
@@ -153,9 +162,16 @@ def month_summary(rows: list[dict], months: list[str]) -> dict[str, dict[str, in
     out: dict[str, dict[str, int]] = {m: {} for m in months}
     for r in rows:
         m = r["exception_date"][:7]
+        if r["kind"] == DISPLAY_ONLY:
+            continue
         if m in out and date.fromisoformat(r["exception_date"]).weekday() < 5:
             out[m][r["kind"]] = out[m].get(r["kind"], 0) + 1
     return out
+
+
+def off_days(rows: list[dict]) -> set[str]:
+    """앱을 쓰지 않는 날(표시만 일정 제외) — 목표 달성률 분모·연속일·미접속 계산용."""
+    return {r["exception_date"] for r in rows if r.get("kind") != DISPLAY_ONLY}
 
 
 def summary_text(counts: dict[str, int]) -> str:
@@ -179,7 +195,46 @@ def range_table(rows: list[dict], limit: int = 200) -> str:
 
 MSG = {"saved": "📅 학사 일정을 저장했어요. 통계·달력에 바로 반영돼요.",
        "expired": "미리보기가 만료됐거나 찾을 수 없어요. 파일을 다시 올려 주세요.",
-       "fail": "저장하지 못했어요. 010 SQL 을 실행했는지 확인하고 잠시 뒤 다시 해 주세요."}
+       "fail": "저장하지 못했어요. 010 SQL(표시만 일정이 있으면 011 SQL 도)을 실행했는지 확인하고 잠시 뒤 다시 해 주세요."}
+
+
+def neis_card() -> str:
+    """[나이스에서 불러오기] 카드. 설정이 없으면 무엇을 넣어야 하는지 안내한다(키 값은 보여 주지 않음)."""
+    school, has_key = NS.school_code(), bool(os.environ.get("NEIS_KEY", "").strip())
+    sy = NS.school_year(today_kst())
+    out = ('<div class="card"><h2>🏫 나이스에서 불러오기</h2><p>나이스 교육정보 개방포털의 우리 학교 학사일정을 받아 와요. '
+           "공휴일·휴업일·방학·전 학년 시험은 <b>앱을 쓰지 않는 날</b>로, 수업하는 날의 행사와 일부 학년 일정은 "
+           + chip("info") + " 로 넣어 달력에 이름만 보여요.</p>")
+    lacks = []
+    if not school:
+        lacks.append("Space 변수 <code>NEIS_SCHOOL</code>(시도교육청코드:학교코드, 예: X00:0000000)")
+    if not has_key:
+        lacks.append("Space Secret <code>NEIS_KEY</code>(나이스 교육정보 개방포털 인증키)")
+    if lacks:
+        return out + '<p class="bad">먼저 넣어 주세요: ' + " · ".join(lacks) + " → Restart</p></div>"
+    opts = "".join(f'<option value="{y}">{y}학년도 ({y}-03-01 ~ {y + 1}-02-말일)</option>' for y in (sy, sy + 1))
+    return (out + '<form method="post" action="/admin/calendar/neis"><p>학교 코드 <code>' + esc(":".join(school)) +
+            "</code> · <select name=\"year\">" + opts + "</select> <button>나이스에서 불러오기</button></p></form>"
+            '<p class="muted">미리보기에서 지금 저장된 일정과 비교한 뒤 저장해요. 나이스에 빠진 날(재량휴업 등)은 위 CSV 로 보충하세요.</p></div>')
+
+
+def diff_html(d: dict) -> str:
+    def tbl(rows, old=False):
+        if not rows:
+            return '<p class="muted">없어요.</p>'
+        if old:
+            trs = "".join("<tr><td>" + n["exception_date"] + "</td><td>" + chip(o["kind"]) + " " + esc(o["title"]) + "</td><td>→ " +
+                          chip(n["kind"]) + " " + esc(n["title"]) + "</td></tr>" for o, n in rows[:200])
+        else:
+            trs = "".join("<tr><td>" + r["exception_date"] + "</td><td>" + chip(r["kind"]) + "</td><td>" + esc(r["title"]) +
+                          "</td></tr>" for r in rows[:200])
+        return '<div class="scroll"><table>' + trs + "</table></div>"
+    return ("<h3>지금 저장된 일정과 비교</h3><p>같음 " + str(d["same"]) + "일 · 새로 생김 " + str(len(d["added"])) + "일 · 바뀜 " +
+            str(len(d["changed"])) + "일 · 없어짐 " + str(len(d["removed"])) + "일</p>"
+            "<details><summary>새로 생김 (" + str(len(d["added"])) + ")</summary>" + tbl(d["added"]) + "</details>"
+            "<details><summary>바뀜 (" + str(len(d["changed"])) + ")</summary>" + tbl(d["changed"], old=True) + "</details>"
+            "<details><summary>없어짐 (" + str(len(d["removed"])) + ") — 나이스에 없는 저장분. '같은 날짜만 덮어쓰기'면 그대로 남아요</summary>" +
+            tbl(d["removed"]) + "</details>")
 
 
 def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
@@ -211,10 +266,10 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
                 "토·일은 원래 빠지므로 적지 않아도 돼요.</p>" + need +
                 '<form method="post" action="/admin/calendar/upload" enctype="multipart/form-data"><p>CSV 파일 '
                 '<input type="file" name="file" accept=".csv"> <button>미리보기</button></p></form>'
-                '<p class="muted">열: <code>시작일,종료일,구분,이름</code> · 종료일을 비우면 하루 · 구분은 시험/방학/휴일/행사 '
-                "(중간고사·기말고사·여름방학·대체공휴일·재량휴업일처럼 적어도 돼요) · 엑셀에서 저장한 CSV(CP949)도 돼요.</p>"
+                '<p class="muted">열: <code>시작일,종료일,구분,이름</code> · 종료일을 비우면 하루 · 구분은 시험/방학/휴일/행사/표시만 '
+                "(중간고사·기말고사·여름방학·대체공휴일·재량휴업일처럼 적어도 돼요. 표시만 = 수업하는 날의 일정, 달력에 이름만) · 엑셀에서 저장한 CSV(CP949)도 돼요.</p>"
                 '<pre>시작일,종료일,구분,이름\n2026-04-27,2026-04-30,시험,1학기 중간고사\n2026-05-25,,휴일,대체공휴일\n'
-                "2026-07-20,2026-08-16,방학,여름방학</pre>" + extra + "</div>"
+                "2026-07-20,2026-08-16,방학,여름방학</pre>" + extra + "</div>" + neis_card() +
                 '<div class="card"><h2>지금 저장된 일정 (' + str(len(rows)) + "일)</h2>" + range_table(rows) + "</div>")
         flash = request.query_params.get("msg")
         if flash in MSG:
@@ -255,7 +310,7 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
         for k in [k for k, v in PENDING.items() if v[2] < now]:
             PENDING.pop(k, None)
         token = secrets.token_urlsafe(16)
-        PENDING[token] = (user["uid"], rows, now + PENDING_TTL)
+        PENDING[token] = (user["uid"], rows, now + PENDING_TTL, {"source": "csv", "span": None})
         out += ('<form method="post" action="/admin/calendar/apply"><input type="hidden" name="token" value="' + token + '">'
                 '<p><label><input type="checkbox" name="replace"> 기존 일정을 모두 지우고 이 파일로 바꾸기</label> '
                 '<span class="muted">(체크하지 않으면 같은 날짜만 바꾸고 나머지는 그대로 둬요)</span></p>'
@@ -274,8 +329,9 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
             return RedirectResponse("/admin/calendar?msg=expired", status_code=303)
         PENDING.pop(tok, None)
         rows, replace = item[1], bool(f.get("replace"))
+        meta = item[3] if len(item) > 3 else {"source": "csv", "span": None}
         try:
-            ok = await run_in_threadpool(store.save_calendar, rows, replace)
+            ok = await run_in_threadpool(store.save_calendar, rows, replace, meta["span"])
         except StoreError:
             ok = False
         if not ok:
@@ -283,8 +339,57 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
         counts: dict[str, int] = {}
         for r in rows:
             counts[r["kind"]] = counts.get(r["kind"], 0) + 1
-        store.audit(user["uid"], "calendar_upload", None, {"days": len(rows), "replace": replace, **counts})
+        store.audit(user["uid"], "calendar_neis" if meta["source"] == "neis" else "calendar_upload", None,
+                    {"days": len(rows), "replace": replace, **counts})
         return RedirectResponse("/admin/calendar?msg=saved", status_code=303)
 
+    async def neis(request: Request):
+        user, denied = post_guard(request)
+        if denied:
+            return denied
+        f = await form_of(request)
+        sy = NS.school_year(today_kst())
+        try:
+            year = int(f.get("year") or sy)
+        except ValueError:
+            year = 0
+        if year not in (sy, sy + 1):
+            return layout("학사 일정", user, '<div class="card"><p class="bad">학년도를 다시 골라 주세요.</p></div>', 400)
+        school = NS.school_code()
+        if not school:
+            return page(request, user, '<div class="card"><p class="bad">Space 변수 <code>NEIS_SCHOOL</code>(시도교육청코드:학교코드)을 먼저 넣어 주세요.</p></div>')
+        start, end = NS.year_range(year)
+        try:
+            raw = await run_in_threadpool(NS.fetch_all, school, start, end, os.environ.get("NEIS_KEY", "").strip(), NS.fetch_json)
+            saved = store.calendar_rows()
+        except NS.NeisError as e:
+            return page(request, user, '<div class="card"><h2>나이스 불러오기</h2><p class="bad">' + esc(str(e)) + "</p></div>")
+        except StoreError:
+            return page(request, user, '<div class="card"><p class="bad">저장된 일정을 읽지 못했어요. 잠시 뒤 다시 해 주세요.</p></div>')
+        rows = NS.merge(raw)
+        span = (start.isoformat(), end.isoformat())
+        if not rows:
+            return page(request, user, f'<div class="card"><h2>나이스 불러오기</h2><p>{year}학년도 나이스 학사일정이 없어요. '
+                                       "학교가 아직 올리지 않았을 수 있어요.</p></div>")
+        counts: dict[str, int] = {}
+        for r in rows:
+            counts[r["kind"]] = counts.get(r["kind"], 0) + 1
+        now = time.time()
+        for k in [k for k, v in PENDING.items() if v[2] < now]:
+            PENDING.pop(k, None)
+        token = secrets.token_urlsafe(16)
+        PENDING[token] = (user["uid"], rows, now + PENDING_TTL, {"source": "neis", "span": span})
+        out = ('<div class="card"><h2>나이스 미리보기 — ' + str(year) + "학년도</h2><p>" + str(len(raw)) + "건 → " + str(len(rows)) +
+               "일 (" + " · ".join(f"{chip(k)} {counts[k]}일" for k in KIND_KO if counts.get(k)) + ")</p>"
+               '<p class="muted">' + chip("info") + " 는 수업하는 날이라 목표 달성률·연속일 계산에 그대로 들어가고, 달력에 이름만 보여요. "
+               "토요휴업일은 넣지 않아요.</p>" + diff_html(NS.diff(rows, saved, start, end)) +
+               "<h3>불러온 일정</h3>" + range_table(rows) +
+               '<form method="post" action="/admin/calendar/apply"><input type="hidden" name="token" value="' + token + '">'
+               '<p><label><input type="checkbox" name="replace"> 이 학년도(' + span[0] + " ~ " + span[1] + ") 일정을 모두 지우고 나이스 일정으로 바꾸기</label> "
+               '<span class="muted">(체크하지 않으면 같은 날짜만 바꾸고 CSV 로 보충한 날은 그대로 둬요)</span></p>'
+               "<button>✅ 이대로 저장</button></form>"
+               '<p class="muted">10분 안에 눌러 주세요. 표시만 일정을 처음 저장할 때는 Supabase 에서 <code>db/011_calendar_info.sql</code> 을 먼저 실행해야 해요.</p></div>')
+        return page(request, user, out)
+
     return [("/admin/calendar", page_get, ["GET"]), ("/admin/calendar/upload", upload, ["POST"]),
-            ("/admin/calendar/apply", apply, ["POST"])]
+            ("/admin/calendar/apply", apply, ["POST"]), ("/admin/calendar/neis", neis, ["POST"])]

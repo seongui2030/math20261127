@@ -1,7 +1,8 @@
 """오늘의 급식(중식) 카드 — 나이스(NEIS) 교육정보 개방포털 급식식단정보 API.
 
   설정(Space Variables/Secrets):
-    MEAL_SCHOOL = 시도교육청코드:행정표준코드   예) X00:0000000   (비우면 카드를 띄우지 않음)
+    NEIS_SCHOOL = 시도교육청코드:행정표준코드   예) X00:0000000   (학사일정 불러오기와 함께 씀)
+    MEAL_SCHOOL = 위와 같은 형식 (NEIS_SCHOOL 이 없을 때만 읽음. 둘 다 비우면 카드를 띄우지 않음)
     NEIS_KEY    = 개방포털 인증키 (선택, Secret 권장. 없어도 하루 한 끼는 받을 수 있음)
 
   - 하루에 한 번만 받아 서버 메모리에 기억합니다(학생 수와 관계없이 API 호출은 하루 1번 남짓).
@@ -151,7 +152,7 @@ def card_html(meal: dict, day: date) -> str:
 def today_card(day: date, fetch=None, cache: MealCache | None = None) -> str:
     """설정이 없거나, 급식이 없거나, 실패하면 빈 문자열. 절대 예외를 내지 않는다."""
     try:
-        school = school_of(os.environ.get("MEAL_SCHOOL"))
+        school = school_of(os.environ.get("NEIS_SCHOOL")) or school_of(os.environ.get("MEAL_SCHOOL"))
         if not school:
             return ""
         meal = (cache or CACHE).get(school, day, os.environ.get("NEIS_KEY", "").strip(), fetch or fetch_json)

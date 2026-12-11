@@ -128,7 +128,7 @@ class TestCard(unittest.TestCase):
 
     def test_today_card_off_without_setting(self):
         fetch = mock.Mock(side_effect=AssertionError("인터넷에 접속하면 안 됨"))
-        with mock.patch.dict("os.environ", {"MEAL_SCHOOL": ""}):
+        with mock.patch.dict("os.environ", {"MEAL_SCHOOL": "", "NEIS_SCHOOL": ""}):
             self.assertEqual(M.today_card(DAY, fetch=fetch, cache=M.MealCache()), "")
 
     def test_today_card_on(self):

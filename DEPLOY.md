@@ -45,6 +45,8 @@ GitHub 로그인 창이 뜨면 로그인합니다. (저장소가 이미 있고 �
 | Variable | `SUPABASE_PUBLISHABLE_KEY` | Supabase 의 publishable key (sb_publishable_…) |
 | Variable | `BASE_URL` | `https://〈허깅페이스아이디〉-〈space이름〉.hf.space` (끝에 / 없이) |
 | Variable | `STUDENT_POOL` | (아래 '학생에게 보일 문제' 에서 정함) |
+| Variable (선택) | `NEIS_SCHOOL` | 나이스 학교 코드 `시도교육청코드:학교코드` (예: `X00:0000000`). 오늘 점심 카드·학사일정 불러오기에 씀. 비우면 둘 다 꺼짐 |
+| Secret (선택) | `NEIS_KEY` | 나이스 교육정보 개방포털 인증키. 학사일정 불러오기에 **필수**(급식 카드는 없어도 됨) |
 
 무작위 문자열 만들기: `python -c "import secrets; print(secrets.token_urlsafe(40))"`
 

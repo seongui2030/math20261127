@@ -90,6 +90,7 @@ textarea{width:100%} form.inline{display:inline} .muted{color:#6b7280;font-size:
 .hot{color:#b91c1c;font-weight:700;font-size:.85rem;margin-left:6px}
 li.just{background:#fef2f2;border-left:4px solid #dc2626;border-radius:8px;padding:6px 10px;margin:6px 0}
 .mentor-box{background:#f0fdf4;border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px}
+.cal td small.ev{border-radius:4px;padding:0 2px;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.k-info{background:#d1fae5}.k-exam{background:#fde68a}.k-vacation{background:#bfdbfe}.k-holiday{background:#fecaca}.k-event{background:#ddd6fe}
 .meal{background:#fff8ed}.meal h2{margin:0 0 6px}.meal p{margin:4px 0}.meal summary{cursor:pointer;color:#6b7280;font-size:14px}.meal ul{margin:6px 0;padding-left:20px;font-size:14px}
 details.report{margin:12px 0;font-size:14px}details.report summary{cursor:pointer;color:#6b7280;font-weight:600}
 .report .q-choice{margin:6px 0}
@@ -235,12 +236,17 @@ def calendar_html(weeks: list[list[dict]]) -> str:
                 cells.append('<td class="empty"></td>')
                 continue
             extra = ("<small>" + str(c["n"]) + "문제</small>") if c["n"] else ""
-            if c.get("title"):
-                extra = "<small>" + esc(c["title"]) + "</small>"
+            title = c.get("title") or ""
+            if title:                                     # 학사 일정 이름: 칸에는 6글자, 전체는 손가락·마우스를 대면
+                short = title if len(title) <= 6 else title[:6] + "…"
+                extra += '<small class="ev k-' + esc(c.get("kind") or "info") + '">' + esc(short) + "</small>"
             belt = c.get("belt")
             mark = "🥋" if belt else ("✅" if c["state"] == "done" else "")
             cls = c["state"] + (" belt-" + belt if belt else "")
-            tip = (' title="오늘의 띠: ' + B.BELT_KO[belt] + '"') if belt else ""
+            tips = [title] if title else []
+            if belt:
+                tips.append("오늘의 띠: " + B.BELT_KO[belt])
+            tip = (' title="' + esc(" · ".join(tips)) + '"') if tips else ""
             cells.append('<td class="' + cls + '"' + tip + ">" + str(c["day"]) + mark + extra + "</td>")
         rows.append("<tr>" + "".join(cells) + "</tr>")
     return '<div class="scroll"><table class="cal"><tr>' + head + "</tr>" + "".join(rows) + "</table></div>"
@@ -701,8 +707,9 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         studs = store.students_of([c["id"] for c in classes])
         rows = store.answers_all(since)
         ment = store.mentoring_all()
+        from app import school_calendar as SC
         cal = store.calendar_rows()
-        exc = {r["exception_date"] for r in cal}
+        exc = SC.off_days(cal)                            # 'info'(표시만) 날은 앱을 쓰는 날이라 빼지 않음
         on = {c["id"] for c in classes if store.class_mentoring_on(c["id"])}
         start = since if settings.get("term_start") else None
         table = S.class_month_table(rows, studs, ment, exc, start=start, until=today_kst())
@@ -877,6 +884,13 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             on_mentor_change(cid)
         return RedirectResponse("/me/stuck/question?qid=" + urllib.parse.quote(qid, safe="") + "&msg=" + res, status_code=303)
 
+    def calendar_titles() -> dict:
+        """{'2026-10-05': {'title': '체육대회', 'kind': 'info'}} — 달력 칸에 붙일 학사 일정 이름. 못 읽으면 빈 표(화면은 그대로)."""
+        try:
+            return {r["exception_date"]: {"title": r["title"], "kind": r["kind"]} for r in store.calendar_rows() if r.get("title")}
+        except StoreError:
+            return {}
+
     # ------------------------------------------------------------------ 학생
     def me(request: Request):
         user = user_of(request)
@@ -893,6 +907,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             opted = user["uid"] in store.mentor_optins([user["uid"]]) if ready else False
         except StoreError:
             return sorry(user)
+        titles = calendar_titles()
         daily = daily_counts(rows)
         day_b = B.day_belts(rows)
         month_key = "{}-{:02d}".format(y, m)
@@ -912,7 +927,8 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 '<div class="kpi"><b>' + belt_chip(day_b.get(today.isoformat())) + '</b><span>오늘의 띠</span></div>'
                 '<div class="kpi"><b>' + str(black_days) + '일</b><span>이번 달 검은띠 날</span></div></div>'
                 '<div class="card"><p>' + goal_txt + "</p>" + month_nav("/me", y, m) +
-                calendar_html(month_cells(daily, y, m, today, exc, since=first_day(rows) or date.max, belts=day_b)) + legend() + "</div>"
+                calendar_html(month_cells(daily, y, m, today, exc, titles=titles, since=first_day(rows) or date.max, belts=day_b)) +
+                legend() + "</div>"
                 '<div class="card"><h2>🥋 단원 띠</h2>' + unit_belt_table(rows, taught, active_now()) + "</div>" +
                 mentor_card(rows, ready, opted, taught, learned))
         body = with_meal(body)
@@ -1109,6 +1125,7 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
             taught = store.taught_counts([sid]).get(sid, 0) if store.mentoring_ready() else 0
         except StoreError:
             return sorry(user)
+        titles = calendar_titles()
         daily = daily_counts(rows)
         stuck = stuck_items([dict(r, student_id=sid) for r in rows], active=active_now())
         units: dict[str, list] = {}
@@ -1127,7 +1144,8 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
         body = ('<p><a href="/teacher">← 학급 현황</a></p><h1>' + esc(stu["name"]) + " 학생</h1>"
                 '<div class="card"><p>연속 목표 달성 <b>' + str(streak(daily, today, exc)) + "일</b></p>" +
                 month_nav("/teacher/student", y, m, "id=" + urllib.parse.quote(sid) + "&amp;") +
-                calendar_html(month_cells(daily, y, m, today, exc, since=first_day(rows) or date.max, belts=B.day_belts(rows))) +
+                calendar_html(month_cells(daily, y, m, today, exc, titles=titles, since=first_day(rows) or date.max,
+                                          belts=B.day_belts(rows))) +
                 legend() + "</div>"
                 '<div class="card"><h2>반복 오답 문항</h2>' + stuck_html + "</div>"
                 '<div class="card"><h2>🥋 단원 띠 <span class="muted">(멘토로 가르친 횟수 ' + str(taught) + "회)</span></h2>" +

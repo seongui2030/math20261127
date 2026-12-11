@@ -84,12 +84,26 @@ math20261127/
 - 실제 API 확인(12-11, 키 없이): 12-11·12-01 중식·열량·알레르기 정상(12-01 은 skoologic 화면과 일치), 일요일 12-13 은 '급식 없음'.
 - 운영 반영(사용자): 커밋 → `deploy_hf.ps1` → Space **Variable** `MEAL_SCHOOL=R10:8750450` (선택: Secret `NEIS_KEY`) → Restart.
 
+### 12/11 오후 — 🏫 나이스 학사일정 불러오기 + 달력에 일정 이름 (사용자 승인, 테스트 먼저, 커밋 전)
+
+- 사용자 결정(12-11, 추천안 셋 다): ① 수업하는 날의 행사 = **표시만**(info, 앱 사용일 계산에 넣음) ② 일부 학년 일정 = **표시만** ③ 관리자 **[나이스에서 불러오기] → 미리보기(저장분과 비교) → 저장**(자동 동기화 아님). CSV 업로드는 보충용으로 유지.
+- 확인한 사실: 나이스 `SchoolSchedule` 은 **인증키 없이는 5건만**(쪽을 넘겨도 같은 5건). 이 학교 2026학년도 170건. 사용자가 Space Secret `NEIS_KEY` 저장·Restart 완료(12-11). 이 PC 에는 키가 없어 실제 일정 대조는 배포 뒤 미리보기에서.
+- **U** `app/neis_schedule.py`: 분류(공휴일→휴일, 휴업일→휴일/방학, 해당없음+방학(방학식 제외)→방학, 해당없음+고사·시험·평가→시험, 그 밖·일부 학년→info, 토요휴업일 뺌, 학년 표시 없으면 전체로 봄, 초등은 6개 학년), 하루 한 줄로 합치기(방학>휴일>시험>행사>표시만, 이름 ' · '), 쪽 나눠 받기(1000건씩), 학년도 3/1~2월 말, 비교(새로 생김·바뀜·없어짐·같음), 오류 문구에 키 넣지 않음.
+- **U** `db/011_calendar_info.sql`: kind 에 'info' 추가(실행은 사용자). 실행 전엔 표시만 일정이 든 저장이 실패 안내로 끝남.
+- **M** `app/school_calendar.py`: 나이스 카드(설정 없으면 NEIS_SCHOOL·NEIS_KEY 안내, 올해·다음 학년도 고르기), `/admin/calendar/neis`(관리자·같은 사이트만), 미리보기 → 기존 `/admin/calendar/apply` 로 저장(체크하면 **그 학년도만** 지우고 바꿈, 안 하면 같은 날짜만 덮어써 CSV 보충분 유지), 감사 기록 `calendar_neis`. `KIND_KO` 에 표시만, `off_days()`, `month_summary` 는 info 제외, CSV 구분에 '표시만'/'일정'.
+- **M** `app/store.py`: `exceptions()` 는 `kind=neq.info`(010 전이면 예전 방식), `save_calendar(..., span)` 기간 삭제, `month_cells` 의 titles 가 {title, kind} 도 받음. **M** `app/dashboards.py`: `/me`·담임 학생 상세 달력 칸에 일정 이름(6글자+…, 전체는 title, 구분 색), 관리자 통계 분모는 `off_days`. **M** `app/meal.py`: `NEIS_SCHOOL` 을 먼저 읽고 없으면 `MEAL_SCHOOL`. **M** `DEPLOY.md`: 변수 표.
+- **U** `scripts/neis_schedule_preview.py`: 이 PC 에서 키를 환경변수로 주고 분류 결과·CSV 와 비교(DB 에 안 씀).
+- **U** `tests/test_neis_schedule.py`(26개), **M** `tests/test_dashboards.py`(달력 이름 3개), `tests/test_meal.py`(설정 끔 시험에 NEIS_SCHOOL 도 비움). 전체 **481개 통과**.
+- ⚠️ 결정 ②의 결과: 나이스에 '2학기 기말고사(1,2)'처럼 **1·2학년만** 표시된 시험은 '표시만'이 되어 앱 사용일에서 빠지지 않음(지금 CSV 에서는 시험으로 뺐음). 사용자 확인 필요 — 바꾸려면 '시험은 일부 학년이어도 시험' 규칙 한 줄. 지금은 CSV 로 같은 날을 시험으로 다시 올리면 덮어씀(단, 나이스를 다시 불러오면 또 덮어씀).
+- 운영 반영(사용자): Supabase `011` 실행 → 커밋 → deploy_hf.ps1 → Space Variable `NEIS_SCHOOL` → `/admin/calendar` 나이스 불러오기 → 미리보기 비교 확인 → 저장.
+
 ### 12/11 — 점심 카드 개발 기록을 1·2권 부록에 수록 + 실습 zip (앱 코드는 예시 값만 변경)
 
 - **M** `app/meal.py`·`tests/test_meal.py`: 예시 학교 코드를 실제 값에서 `X00:0000000` 으로 바꿈(공개 저장소·책·실습 압축파일에 들어가므로). 동작 변경 없음, 테스트 통과. 운영은 Space 변수 `MEAL_SCHOOL` 에 실제 코드를 넣음.
 - 1권 `D:\math20261127_wikidocs`: **U** `pages/15-7-vibe-tdd-meal.md`(약 3.4만 자, 장면 1~11 + TDD·BDD·역할 표), **U** `assets/15-7-*.png` 3장, **M** `TOC.md`·`pages/15-appendix-troubleshooting.md`.
 - 2권 `D:\math20261127_wikidocs_handon`: **U** `pages/10-8-tdd-meal-lab.md`(약 2.5만 자, 고등학생 실습 0~6단계 + 수업안·평가 기준·진로 용어), **U** `assets/10-8-*.png` 4장, **U** `downloads/meal-card-tdd/`(1_red·2_green·3_practice·3_practice_solution·4_app_integration, README·AGENTS·PROMPTS) + `downloads/meal-card-tdd.zip`(19파일 41KB), **U** `tools/make_meal_zip.py`(학교 코드·키 검사 후 압축), **M** `TOC.md`·`10-appendix.md`·`10-4-book1-map.md`·`10-5-vibe-coding.md`·`.gitignore`.
 - 확인(12-11): zip 을 Expand-Archive 로 풀어 1_red `FAILED (errors=16)` · 2_green `OK` 16 · 3_practice `FAILED (errors=6)` · 풀이 `OK` 23 · preview --offline 정상. 4단계는 실습 압축파일(dist, 424)에 적용해 빨강 3 → 초록 19 → 전체 443 OK, 체험 모드 /me·/teacher·/admin 카드 확인. 망가뜨리기(쇠고기→소고기)는 FAIL 2개.
+- 배포 순서(테스트→커밋→deploy_hf.ps1→Space Variable MEAL_SCHOOL→확인표→되돌리기→GitHub push)를 1권 15-7 장면 11(11-1~11-5)·2권 10-8 7단계(7-1~7-5)·zip 4_app_integration/README 6절에 추가. 2권 명령은 압축파일을 git 저장소로 만든 뒤 status 4파일·443 OK 로 확인.
 - 참고: Git Bash `unzip` 으로 실습 압축파일을 풀면 한글 파일 이름이 깨져 `make_demo_school.py` 가 실패함(Expand-Archive 는 정상, 책 안내대로면 문제없음).
 
 ### 12/11 — 학사 일정·와이파이 운영 상태 (코드 변경 없음)

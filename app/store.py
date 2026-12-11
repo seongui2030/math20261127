@@ -92,13 +92,19 @@ class Store:
                             "&select=student_id,day,unit_id,phase,correct,answered_at&order=answered_at.asc")
 
     def exceptions(self) -> set[str]:
+        """앱을 쓰지 않는 날. 'info'(표시만, db/011)는 수업하는 날이라 뺀다. 010 전(kind 열 없음)이면 모든 날."""
         try:
-            return {r["exception_date"] for r in self.get_all("calendar_exceptions?select=exception_date&order=exception_date.asc")}
+            rows = self.get_all("calendar_exceptions?select=exception_date&kind=neq.info&order=exception_date.asc")
         except StoreError:
-            return set()
+            try:
+                rows = self.get_all("calendar_exceptions?select=exception_date&order=exception_date.asc")
+            except StoreError:
+                return set()
+        return {str(r["exception_date"])[:10] for r in rows}
 
     # ---------------------------------------------------------- 학사 일정 (db/010)
     #   학생이 앱을 쓰지 않는 날. kind: holiday(휴일) · vacation(방학) · exam(시험) · event(행사)
+    #   + info(표시만, db/011): 달력에 이름만 보이고 앱 사용일 계산에서는 빼지 않는 날(나이스의 수업일 행사 등)
     def calendar_ready(self) -> bool:
         """010 SQL 을 실행했는지 (kind 열을 읽을 수 있는지)."""
         return self._try_get("calendar_exceptions?select=kind&limit=1", None) is not None
@@ -112,9 +118,10 @@ class Store:
         return [{"exception_date": str(r["exception_date"])[:10], "title": r.get("title") or "",
                  "kind": r.get("kind") or "holiday"} for r in rows]
 
-    def save_calendar(self, rows: list[dict], replace: bool = False) -> bool:
-        """같은 날짜는 덮어쓴다. replace=True 면 기존 일정을 모두 지운 뒤 넣는다."""
-        if replace and not self.send("DELETE", "calendar_exceptions?exception_date=gte.1900-01-01", None):
+    def save_calendar(self, rows: list[dict], replace: bool = False, span: tuple | None = None) -> bool:
+        """같은 날짜는 덮어쓴다. replace=True 면 기존 일정을 지운 뒤 넣는다: span=(시작, 끝)이면 그 기간만, 없으면 전부."""
+        where = (f"exception_date=gte.{span[0]}&exception_date=lte.{span[1]}" if span else "exception_date=gte.1900-01-01")
+        if replace and not self.send("DELETE", "calendar_exceptions?" + where, None):
             return False
         for i in range(0, len(rows), 200):
             if not self.send("POST", "calendar_exceptions?on_conflict=exception_date", rows[i:i + 200],
@@ -450,7 +457,11 @@ def month_cells(daily: dict, year: int, month: int, today: date, exceptions: set
                 st = "miss"
             cell = {"day": num, "state": st, "n": n}
             if titles and d.isoformat() in titles:
-                cell["title"] = titles[d.isoformat()]
+                t = titles[d.isoformat()]
+                if isinstance(t, dict):                   # {'title', 'kind'} (학사 일정)
+                    cell["title"], cell["kind"] = t.get("title") or "", t.get("kind")
+                else:
+                    cell["title"] = t
             if belts and d.isoformat() in belts:
                 cell["belt"] = belts[d.isoformat()]
             row.append(cell)
