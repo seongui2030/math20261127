@@ -275,7 +275,7 @@ math20261127/
 ## 7. 해결되지 않은 문제
 
 1. ~~자연어로 시작하기 입력상자가 입력되지 않음~~ → **해결됨** (커밋 c0d931b·53044ed: `intent_query` 에 `interactive=True`, `intent_query.submit(natural_start, …)` 연결, '찾아서 시작'은 입력칸 안 버튼). 12-09 코드로 확인.
-2. `d:\math2026113-_pdf\PROJECT_STATUS.md]` (상위 폴더, 파일 이름 끝에 `]`) — 이전 요청 문구가 저장된 잘못된 파일로 보임. 지우지 않았음(사용자 확인 필요).
+2. ~~`d:\math2026113-_pdf\PROJECT_STATUS.md]` 잘못된 파일~~ → **해결됨**(12-11): 12-03 요청 문구 10줄만 든 파일임을 확인, 사용자가 VS Code 탐색기에서 삭제.
 3. **운영 DB·배포가 로컬 보정본보다 뒤처짐** (12/08 신고로 드러남): 신고된 정답이 원본 `aihub_A.jsonl` 값이고, 산점도 그림이 화면에 안 나옴. 배포된 `/admin/reports.csv` 에 `source_ref` 열이 없어 앱도 예전 버전으로 보임. 확인 SQL·순서는 `data/review/report_triage_20261208.md`.
 4. 운영 확인이 필요한 항목(미확인): Storage `figures/aihub/b/` 그림 950장 업로드 여부, `db/007_mentoring.sql` 실행 여부(12/04 Codex 기록상 RLS 확인됨), A 세트 23차 보정분 `06 --refresh --with-solution` 반영 여부.
 5. **책을 쓰며 찾은 앱·스크립트 한계 (12-10, 코드 미변경, 고칠지 사용자 결정 대기)**
