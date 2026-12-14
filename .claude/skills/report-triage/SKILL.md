@@ -7,6 +7,8 @@ description: 학생·교사가 보낸 문항 오류 신고(🚩)를 처리한다
 
 모든 응답은 한국어로 한다. 프로젝트 폴더: `D:\math2026113-_pdf\math20261127`. `AGENTS.md` 규칙을 따른다.
 
+**시작 전 (운영 비서 규칙 R1·R2)**: `python tools\review\ops_state.py check report-triage <영역: aihub, elementary, ebsi:h<N>>` 를 돌린다. 종료 코드 1(다른 작업의 잠금, 또는 같은 영역에 DB 미반영 수정)이면 그 내용을 보여 주고 멈춘다. 운영 비서 `/ops` 를 통해 불렸다면 지휘자가 이미 확인했으므로 건너뛴다.
+
 ## 입력
 
 - 인자: 신고 CSV 경로 (예: `data\review\question_reports.csv`)
