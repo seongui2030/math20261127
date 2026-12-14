@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import urllib.error
 import urllib.request
 from functools import lru_cache
@@ -83,3 +84,26 @@ def load_stack(paths) -> object | None:
         out.paste(i, (0, y))
         y += i.height + 16
     return out
+
+
+# ------------------------------------------------------------------ 문제 풀기 화면에 보여 줄 그림 고르기
+CIRCLED_ONLY = re.compile(r"^\s*[①②③④⑤⑥⑦⑧⑨⑩]?\s*$")
+
+
+def choices_are_pictures(choices) -> bool:
+    """보기가 있고, 모든 보기가 번호뿐(글자 없음)이면 True — 보기 자체가 그림인 문항.
+    이런 문항은 그림 조각(qNN_figK.png)에 보기 번호가 없어서, 번호가 있는 원본 문항 이미지를 보여 줘야 한다.
+    (예: EBSi 2023_03_hs1 5번 산점도 보기, 2020_03_hs1 14번 그래프 보기 — tools/choice_figure_fix_plan.md)"""
+    return bool(choices) and all(CIRCLED_ONLY.match(str(c or "")) for c in choices)
+
+
+def question_picture_paths(view: dict, choices) -> tuple[list, str]:
+    """문제 풀기 화면에 보여 줄 (그림 경로 목록, 이름표)."""
+    item = view.get("item_image_path") if view.get("show_item_image") else None
+    if item and choices_are_pictures(choices):
+        return [item], "원본 문항"                     # 보기 번호가 원본 이미지에만 있음
+    if view.get("figure_paths"):
+        return list(view["figure_paths"]), "그림"
+    if item:
+        return [item], "원본 문항"                     # 그림은 없지만 표·조립제법 등으로 원본이 필요한 문항(B등급)
+    return [], ""

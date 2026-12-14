@@ -34,7 +34,7 @@ from app.data_source import load_areas, load_questions, load_units, visible_for 
 from app import reports as R  # noqa: E402
 from app.engine import LEVEL_KO, LEVELS, Pool, Rules, public_view, to_latex  # noqa: E402
 from app.intent import level_from_text, rank_questions, rank_units  # noqa: E402
-from app.images import load_stack  # noqa: E402
+from app.images import load_stack, question_picture_paths  # noqa: E402
 from app.tutor import (Tutor, format_question_md, format_result_md,  # noqa: E402
                        format_summary_md)
 
@@ -338,10 +338,11 @@ def render_question(c):
     mc = info["is_mc"]
     qid_tag = ("  \n`ID: " + str(info["view"]["id"]) + "`") if is_teacher(c) else ""
     v = info["view"]
-    # 그림이 있으면 그림, 그림은 없지만 표·조립제법 등으로 원본 이미지가 필요한 문항(B등급)이면 문항 전체 이미지
-    pic, pic_label = load_stack(v.get("figure_paths")), "그림"
-    if pic is None and v.get("show_item_image") and v.get("item_image_path"):
-        pic, pic_label = load_stack([v["item_image_path"]]), "원본 문항"
+    # 보기가 그림이면 원본 문항 이미지(번호 있음), 아니면 그림, 그림이 없는 B등급이면 원본 문항 이미지 (app/images.py)
+    paths, pic_label = question_picture_paths(v, info["choices"])
+    pic = load_stack(paths)
+    if pic is None and pic_label == "그림" and v.get("show_item_image") and v.get("item_image_path"):
+        pic, pic_label = load_stack([v["item_image_path"]]), "원본 문항"     # 그림을 못 읽으면 원본으로 한 번 더
     moved = next((f.split(":", 1)[1] for f in st["session"].flags if f.startswith("start_moved:")), None)
     note = ""
     if moved and not st["session"].log:

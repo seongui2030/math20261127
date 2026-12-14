@@ -122,6 +122,10 @@ def item_report(exam, ebsi=EBSI):
         nr = [int(r["number"]) for r in rows["latex"] if r.get("needs_review")]
         if nr:
             info.append(f"본문 자동 검토 경고(needs_review): {nr} -> 원본과 대조")
+        pic = [int(r["number"]) for r in rows["latex"]
+               if r.get("choices") and all(not str(c or "").strip() for c in r["choices"])]
+        if pic:                                              # 앱은 이런 문항에 원본 문항 이미지를 보여 줌 (app/images.py)
+            info.append(f"보기가 그림인 문항(보기 글자 없음): {pic} -> 원본 문항 이미지 qNN.png 에 번호 ①~⑤ 와 보기 그림이 모두 들어 있는지 확인")
     if "solutions" in rows:
         sol = rows["solutions"]
         block += [f"정답 {x}" for x in check_numbers(sol)]

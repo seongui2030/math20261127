@@ -151,10 +151,12 @@ class Jsonl(unittest.TestCase):
 class ItemReport(unittest.TestCase):
     """회차 하나의 중간 파일들을 가짜로 만들어 '막는 문제'와 '참고'가 제대로 갈리는지 본다."""
 
-    def make(self, sol_extra=None, tags=30):
+    def make(self, sol_extra=None, tags=30, latex_extra=None):
         ebsi = Path(tempfile.mkdtemp()) / "data" / "ebsi"
         e = "2026_03_hs1"
         latex = [{"exam": e, "number": n, "needs_review": n == 7} for n in range(1, 31)]
+        for n, kw in (latex_extra or {}).items():
+            latex[n - 1].update(kw)
         sol = [{"exam": e, "number": n, "answer": "3", "answer_check": "ok", "visual_check": "verified"}
                for n in range(1, 31)]
         for n, kw in (sol_extra or {}).items():
@@ -184,6 +186,15 @@ class ItemReport(unittest.TestCase):
     def test_empty_answer_blocks(self):
         block, _ = self.make({30: {"answer": ""}})
         self.assertTrue(any("정답 빈칸" in x for x in block))
+
+    def test_picture_choices_are_reported(self):
+        block, info = self.make(latex_extra={5: {"choices": ["", "", "", "", ""]}})
+        self.assertEqual(block, [])
+        self.assertTrue(any("보기가 그림" in x and "5" in x for x in info))
+
+    def test_text_choices_not_reported(self):
+        _, info = self.make(latex_extra={5: {"choices": ["$1$", "$2$", "$3$", "$4$", "$5$"]}})
+        self.assertFalse(any("보기가 그림" in x for x in info))
 
     def test_untagged_blocks(self):
         block, _ = self.make(tags=28)
