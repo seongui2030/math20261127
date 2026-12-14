@@ -79,6 +79,7 @@ math20261127/
 - **U** `tests/test_question_picture.py` 16개 먼저 → 13 ERROR + 1 FAIL(화면 테스트가 결함 재현: fig1·fig2 를 불러옴) 확인 → **M** `app/images.py`(`choices_are_pictures`: 보기가 모두 번호뿐이면 참, `question_picture_paths`: 그때는 원본 문항 이미지·'원본 문항', 아니면 지금과 같음) → **M** `app/main.py` `render_question` 그림 고르기 교체(그림을 못 읽으면 원본으로 한 번 더 시도하는 동작 유지) → 통과.
 - 점검 도구 알림: **M** `tools/review/ebsi_add_check.py` `items` 참고에 '보기가 그림인 문항' (latex 의 choices 가 모두 빈칸) + **M** `tests/test_ebsi_add_check.py` 2개(먼저 실패 확인). 98회차 중 알림은 2020_03_hs1 14·2023_03_hs1 5 두 곳.
 - 확인: 새 규칙 vs 옛 규칙을 9,407행에 돌려 바뀌는 문항이 정확히 2개, 실제 데이터·실제 그림으로 `render_question` → 두 문항 모두 '원본 문항' + 원본 이미지와 같은 크기(908×1187, 922×1756). 전체 **541 OK**(523 + 18). DB·Storage·데이터·scripts 변경 없음.
+- 1권 기록: `pages/16-7-choice-figure-fix.md`(범위 조사·세 안 비교·테스트 먼저와 실패 1개가 결함 재현·전수 비교·실제 화면 크기 비교) + 16 첫 쪽 파일 표·구성, 16-5 5-4절 연결, 16-6 7절 대화 기록, TOC. check_ebook 91쪽 문제 없음.
 - 사용자 남은 일: 커밋 → `deploy_hf.ps1` → 학생 계정으로 고1 M33(중) q05 확인 → 12-08 신고 dfc3628e 의 qid 가 q05 로 확인되면 `/admin/reports` 수정 완료 + 다시 공개.
 
 ### 12/14 밤 — 운영 비서(/ops) 멀티 에이전트 오케스트레이션 + 1권 16장 (앱 코드 변경 없음, 사용자 승인, 테스트 먼저)
