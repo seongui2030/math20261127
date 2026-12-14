@@ -74,6 +74,15 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/14 밤 — `/ebsi-add` 스킬(새 모의고사 회차 추가) · 파비콘 프롬프트 · 1권 QR (앱 코드 변경 없음, 사용자 승인, 테스트 먼저)
+- **U** `.claude/skills/ebsi-add/SKILL.md`: 새 회차 PDF → 10·11·12·13(`--pdf` 만) → 14 원본 대조 30/30(고칠 때는 승인) → 15·18 → 16 태깅 → `ready` 관문 → 17 `--out _new_ebsi_hN.jsonl`(기존 파일 덮지 않음) → `split`(기존 행 그대로·새 회차 30행만 `ebsi_hN_add_<회차>.jsonl`) → 06 `--dry-run` → `upload` 폴더. DB·Storage·push 는 사용자. 계획서 **U** `tools/ebsi_add_skill_plan.md`.
+- **U** `tools/review/ebsi_add_check.py`: `new`(새 회차·PDF 짝, 적재된 회차의 보조 파일 `_problem_odd.pdf` 는 건너뜀) / `items`·`ready`(번호 1~30, 정답 빈칸, visual_check, 단원 태그 = 막음 · needs_review, answer_check=mismatch, 두 조각 이미지, 확신도 low = 참고) / `split`(임베딩 빼고 기존 행 비교, 다른 회차·30행 아님·stale 막음) / `upload`(item_image_path·figure_path·figure_paths·solution_figure_paths 를 Storage 경로대로 복사).
+- **U** `tests/test_ebsi_add_check.py` 23개 먼저 작성(모듈 없을 때 실패 확인) → 구현 → 통과. 전체 **505 OK**(482 + 23).
+- 실제 데이터 확인(읽기만): 98회차 `items` 막힘 0. mismatch 6문항(2020_03_hs2 25, 2021_10_hs3 22, 2023_09_hs2 29, 2023_09_hs3 30, 2024_09_hs3 20, 2026_06_hs2 30)은 해설 끝 [보충 설명]·경우 나누기 때문이고 모두 대조 완료 → 막음에서 참고로 바꿈(테스트 추가).
+- 리허설(스크래치패드): 17 `--grade 1·3 --out` 으로 다시 만들고 회차 하나를 '새 회차인 척' `split`. 고3 `2024_06_hs3` → 문제 0, 새 30행이 저장본과 모두 같음, `upload` 61장, 06 `--dry-run` 정상. 고1 `2025_10_hs1` → 새 30행은 같지만 **기존 4행이 바뀜으로 멈춤**(2021_11_hs1 q30, 2022_09_hs1 q30, 2023_11_hs1 q15·q30 의 `visual_check` stale→verified = 7절의 알려진 미반영 갱신). 스킬은 이때 멈추고 사용자에게 묻도록 적음.
+- **U** `tools/favicon_app_icon_prompt.md`: `assets/favicon.ico`(실제 WEBP 1024×1024)를 32·180·192·512 PNG 로 바꿔 base64 로 담고 `/favicon.ico`·`/apple-touch-icon.png`·`/manifest.webmanifest` 로 내보내는 작업 지시문(deploy_hf.ps1 이 *.ico·*.png 를 빼는 문제 반영). 앱 코드는 아직 안 바꿈.
+- 1권: `pages/15-9-data-basics.md` 끝에 '앱 바로가기 QR' 절 + `assets/15-9-app-qr.png`(원본 `assets/QR.png`, 네이버 단축 주소 m.site.naver.com/2mouk — 목적지는 사용자 말로 학생용 앱, 이 PC 에서 미확인). check_ebook 83쪽 문제 없음.
+
 ### 12/14 — EBSi 적재 확인 · stale 해설 9문항 재대조 · 1권 14장 (앱 코드 변경 없음)
 - 실습 압축파일 다시 만듦(12-14 19:20): `python scripts\make_practice_zip.py` → `dist\math-ai-tutor-2022.zip`(2.6 MB, 파일 168개, 검사 통과). 12-10 판 대비 추가 6개(app/meal.py·app/neis_schedule.py·db/011_calendar_info.sql·scripts/neis_schedule_preview.py·tests/test_meal.py·tests/test_neis_schedule.py), 변경 4개(app/dashboards.py·school_calendar.py·store.py·tests/test_dashboards.py). 새로 풀어 시험: 테스트 **473 OK**(예전 424), 체험 모드 학생·담임·관리자 화면 응답 정상(권한 밖 403), git 첫 커밋 110파일. 예전 판 백업은 스크래치패드.
 - 2권 숫자 갱신(424→473, 01-4 압축 168개·커밋 110개), 10-8 6·7단계에 '새 판에는 점심 카드가 이미 있음 → Copy-Item 금지' 안내, 10-9 선생님께에 '압축파일에 app/neis_schedule.py 가 있으니 평가 땐 5_schedule_task 폴더만' 안내.
