@@ -1,6 +1,6 @@
 # PROJECT_STATUS — 수학 AI 튜터 (math20261127)
 
-작성: 2026-12-07 (KST) · 갱신: 2026-12-11 오후 (점심 카드 614f03e·나이스 학사일정 862270e 커밋·배포(space 09:15) / 일부 학년 시험=시험 eaac015 커밋·배포(space 10:58), 482개 통과 / 연간 일정 평가 과제·평가 문서 4종·1권 15-8·2권 10-9, teacher 폴더 비공개) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
+작성: 2026-12-07 (KST) · 갱신: 2026-12-14 (EBSi h3 DB 적재 확인, stale 해설 9문항 재대조, 1권 14·14-1~14-4, 학교 공인 IP 확인) · 이전 갱신 2026-12-11 오후 (점심 카드 614f03e·나이스 학사일정 862270e 커밋·배포(space 09:15) / 일부 학년 시험=시험 eaac015 커밋·배포(space 10:58), 482개 통과 / 연간 일정 평가 과제·평가 문서 4종·1권 15-8·2권 10-9, teacher 폴더 비공개 / 1권 15-9·2권 10-10 데이터 부록(JSON·JSONL·관계형 DB·Storage)) · 코드·git 기록을 직접 확인해 작성. 확인하지 못한 것은 "미확인"으로 표시.
 새 세션은 이 파일 → `AGENTS.md`(작업 규칙) → `docs/` 순서로 읽으면 됩니다.
 
 ---
@@ -74,6 +74,18 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/14 — EBSi 적재 확인 · stale 해설 9문항 재대조 · 1권 14장 (앱 코드 변경 없음)
+- 실습 압축파일 다시 만듦(12-14 19:20): `python scripts\make_practice_zip.py` → `dist\math-ai-tutor-2022.zip`(2.6 MB, 파일 168개, 검사 통과). 12-10 판 대비 추가 6개(app/meal.py·app/neis_schedule.py·db/011_calendar_info.sql·scripts/neis_schedule_preview.py·tests/test_meal.py·tests/test_neis_schedule.py), 변경 4개(app/dashboards.py·school_calendar.py·store.py·tests/test_dashboards.py). 새로 풀어 시험: 테스트 **473 OK**(예전 424), 체험 모드 학생·담임·관리자 화면 응답 정상(권한 밖 403), git 첫 커밋 110파일. 예전 판 백업은 스크래치패드.
+- 2권 숫자 갱신(424→473, 01-4 압축 168개·커밋 110개), 10-8 6·7단계에 '새 판에는 점심 카드가 이미 있음 → Copy-Item 금지' 안내, 10-9 선생님께에 '압축파일에 app/neis_schedule.py 가 있으니 평가 땐 5_schedule_task 폴더만' 안내.
+- 위키독스 ebook-maker 오류·경고 해결(1·2권): 쪽 제목 줄 삭제·절 ## 부터, 코드 영역 이모지·가로 구분선 제거, 코드 밖 역슬래시, 09-1 그림 5장 새 이름(-v2). 두 권 tools/check_ebook.py·wikidocs_book_prompt.md 5절 추가. 2권 push 는 사용자 완료(2d02b80까지).
+
+- 학교 와이파이 `gc_su_hs` 공인 IP 확인(사용자 휴대폰 ipinfo, 경북교육청 AS9871). Secret `ALLOWED_NETWORKS` 설정·확인은 사용자(10절).
+- EBSi h3 적재: 사용자가 06 실행(재부팅 뒤 환경변수 다시 설정), SQL 집계 h1 840·h2 840·h3 1260 정상, `19_check_storage.py --grade 3` 정상 2035 / 문제 0.
+- **stale 해설 9문항**(1권 14-4 집필 중 13 재실행으로 발견): 2021_11_hs1 30, 2022_09_hs1 30, 2023_11_hs1 15·30, 2020_11_hs2 20, 2022_09_hs3 3, 2024_09_hs3 3, 2025_05_hs3 29, 2025_06_hs3 3. 대조 뒤 규칙 변경(cases `&`, 빠진 글 복구)으로 글이 바뀌어 있었음. `14_ebsi_review.py show` 이미지와 한 줄씩 비교 → **9개 모두 원본과 같음** → `ok` 기록(`data/ebsi/review/solution_review.jsonl` 9줄 추가).
+- 13 재실행(스크래치패드 출력)과 저장본 비교: 바뀐 값은 9문항의 `visual_check`(stale→verified)·`needs_review` 뿐, 본문·해설·정답 변경 0 → **U** `data/ebsi/solutions/` 8파일(2020_11_hs2, 2021_11_hs1, 2022_09_hs1, 2022_09_hs3, 2023_11_hs1, 2024_09_hs3, 2025_05_hs3, 2025_06_hs3). stale 0.
+- 남음: `data/ebsi/load/ebsi_h1·h1_update·h2·h3.jsonl` 과 DB `source_meta` 의 `visual_check` 가 아직 stale(9). 해설 글은 DB 와 같아 학생 화면 영향 없음. 지우려면 17 재생성(그 전에 regress→install) → 사용자 06 `--refresh` — 승인 대기.
+- 책 1권: `14-ebsi`·`14-1`~`14-6` 작성(실행 결과로 숫자 확인, 14장 완료), 15장 첫 쪽·15-1 작성(12-08 그림 400 사례: 고친 곳을 사본에서 되돌려 테스트 실패 확인), 15-2 작성(12-08 단원 카드 사라짐: 숨김 규칙과 min_pool 이 같은 counts 를 씀, 되돌리면 테스트 2개 빨강, 옛 규칙이었다면 숨김 2개에 닫힐 단원은 M33 하나·3개면 M30 까지), 15-5 작성(사고 전에 막은 07 함정: 12-03 aac824e 여러 파일·12-09 9284be9 학년 범위, 가짜 DB 흉내 ①A만 912 ②A,B 0 ③학년 범위 전 초등 3381 ⑤초등A만 1810 ⑥원본 DB 119, 되돌리기 실험 1 FAIL, 06 은 status 를 안 보내 퇴역은 06 으로 안 풀림; 12-2 의 '실수를 겪고' 표현 고침) → **1권 본문 '작성 예정' 0쪽**, 15-4 작성(12-07 입력칸 읽기 전용: 출력으로만 쓰인 Textbox 를 Gradio 가 disabled 로 그림 — 헤드리스 크롬으로 4가지 칸 실험, 연결 없는 칸은 입력 가능; 사본 되돌리기 ①interactive 지움 1 FAIL ②submit 지움 2 FAIL; 09-1·15장 첫 쪽의 '연결 없으면' 표현을 '출력으로만'으로 고침, app/main.py 주석은 미변경), 15-3 작성(12-08 DB 뒤처짐: 로컬·DB·배포 세 곳, 06 기본 insert-only 는 '성공'이어도 변화 없음, --refresh 가 안 보내는 열 표(solution_md 는 --with-solution, figure_path·verified·status·intent 는 안 감), 원본→보정본 1,367행(정답 363) 비교와 표본 SQL, 지금 남은 h3 갱신 13행 확인 SQL), 09-3·12-3 의 "Logs 에 찍힌 주소를 보니" 를 사실대로(주소 로그는 같은 커밋에서 추가) 고침, 14-4 6-2절에 재대조 기록. 14-5 집필 중 15·18 을 스크래치패드에 재생성해 비교 → 7절의 새 문제 4건(원본 문항 이미지 머리글, LOCAL_MAP h1 만, 고3 해설 그림 11장 빠짐, 18 의 손 자른 그림 삭제 위험) 발견, 코드·데이터는 그대로. 2권은 사용자가 push 완료(12-14), 1권 push 는 남은 쪽 완성 뒤.
+
 ### 12/11 — 🍱 오늘 점심(중식) 카드: /me·/teacher·/admin (사용자 승인, 테스트 먼저, 사용자 커밋 614f03e·배포)
 
 - 사용자 결정(12-11): 학생·교사·관리자 세 화면에 넣고, **열량**과 **알레르기 정보**(접힌 줄, 메뉴별 알레르기 이름)도 표시.
@@ -122,6 +134,33 @@ math20261127/
 - 확인(12-11): 5_schedule_task 처음 `FAILED (errors=8)`, 풀이로 예시 8 + 숨은 13 = 21 `OK`, 책의 예시 테스트 2개 통과, show.py 20행 → 17일. **풀이와 앱 `app/neis_schedule.merge` 가 예시 20행에서 같은 결과**. 1권 15-8 의 회귀 숫자는 실제 실행 `Ran 481 tests in 16.694s OK`. 03 수행평가 1쪽 표는 원본처럼 한 쪽에 들어가게 조정.
 - **U** `docs/011_연간일정_평가자료_교육과정_교육공학_교육평가.md`: 평가 자료 영역별 정리(파일 위치·서식·연결·확인할 곳·고칠 때), 사용자 검토용(12-11).
 - 2권 `.gitignore` 에 `downloads/schedule-assessment/teacher/` 추가(12-11 사용자 요청, 주석 포함) → 풀이·숨은 테스트는 push 되지 않음(git check-ignore 로 확인). 10-9·schedule-assessment/README 에 '공개본에는 없음' 안내. 배포 방식은 사용자 결정(12-11) **1번: 요청한 선생님에게 교사 확인 뒤 메일로 보냄**(책에 메일 주소는 적지 않음). 원본은 이 PC 에만 있으므로 사용자가 USB 에 복사해 보관(`Copy-Item -Recurse …\teacher E:\평가자료\schedule-teacher`). 성취기준 [12생인02-02]·[12생인02-05]는 인정 교과서 문구 인용, [12학일…]은 학교 자율 성취기준 **예시**로 표시.
+
+### 12/11 — 1·2권 부록: JSON·JSONL, 관계형 데이터베이스, Storage (이 저장소 코드 변경 없음)
+
+- 사용자 요청(12-11): Supabase 의 관계형 DB·Storage 와 JSON·JSONL 설명이 두 책에 빠져 있어 부록으로 추가. 데이터베이스를 처음 배우는 고등학생도 이해하도록 쉽게, 그러나 용어는 정확하게.
+- 1권 `D:\math20261127_wikidocs`: **U** `pages/15-9-data-basics.md`(데이터 흐름도, JSON 값 6종·직렬화, JSONL 과 그 까닭, 표·행·열·스키마·기본/합성/대리/자연 키·외래 키·참조 무결성·제약 조건·정규화·SQL(DDL/DML)·조인·UPSERT·인덱스·jsonb, PostgREST 주소↔SQL 표, RLS·Secret key, Storage 버킷·객체·경로, 그릇 고르기 표, 용어표. 실제 코드 `db/001_schema.sql`·`06_load_supabase.read_rows/post_rows`·`store.get/exceptions`·`images._fetch` 발췌와 설명), **M** `TOC.md`·`pages/15-appendix-troubleshooting.md`.
+- 2권 `D:\math20261127_wikidocs_handon`: **U** `pages/10-10-data-basics-lab.md`(설치 없이 Python 만: 1 JSON → 2 JSONL → 3 표(SQLite) → 4 Storage, 실제 출력, SQLite↔PostgreSQL 오류 메시지 대응표, 연습 문제 5개와 답, 2차시 수업안), **U** `downloads/data-basics/`(step1~4·units.json·questions_sample.jsonl·broken.jsonl·그림 1장·README) + `downloads/data-basics.zip`(9파일 8KB), **U** `tools/make_data_zip.py`, **M** `TOC.md`·`pages/10-appendix.md`(구성·배울 것·이렇게 쓰세요)·`pages/10-4-book1-map.md`.
+- 확인(12-11): step1~4 모두 실행해 책의 출력과 일치(제약 조건 오류 4종, UPSERT 뒤 문항 수 5 유지 등), 연습 문제 답 4개를 새 표에서 실행해 확인. 책이 가리키는 쪽은 이미 쓴 쪽(1권 09-3·10-3, 2권 02-2·07장·08-5·08-6)으로 맞춤. 앱 코드·테스트 변경 없음.
+- 추가(12-11 사용자 요청): 실습 파일 전체 경로 표(`downloads` 폴더·zip·원본 폴더·본문·make_data_zip.py)와 `explorer`·`Expand-Archive` 명령을 2권 10-10 의 0절 '파일 위치'와 1권 15-9 '직접 해 보기'에 수록.
+
+### 12/11 — 1권 남은 쪽 채우기 시작: 11장 완료 (이 저장소 코드 변경 없음)
+
+- 사용자 요청(12-11): 1권 '작성 예정' 25쪽을 11-2 → 11-3 → 12장 → 13장 → 14장 → 15장 순서로 장별 작성.
+- **M** `pages/11-2-run-server-local.md`: 세 실행 방법 비교, 준비, 환경변수를 창에만(값 대신 있음/없음 확인), `from_env`·`problems`, `[중단]` 메시지, `TUTOR_AUTH` 는 create_app 이 켬(AUTH_ON·STORE), curl.exe 주소별 응답표, 브라우저 확인 순서, `[로그인 거절] 사유=` 표, 포트 바꾸기, 끝낼 때·체험 모드 거부. 출력은 가짜 Supabase 주소로 실제 실행해 확인(키 없음).
+- **M** `pages/11-3-unittest.md`: 482 OK(17.6초), `-v`·`-k`·`-f`, 실패 출력 읽기(저장소 밖 일부러 틀린 테스트로 실제 출력), 백슬래시 `` 함정, FakeStore·cookie_for·make_app·권한 테스트, mock 으로 그림·나이스, 파일 구성표(28개 파일 482개).
+- **12장 완료**: `12-production.md`(흐름도·순서표·비밀 값 위치·DEPLOY.md 와 달라진 점), `12-1`(SQL 001~011 표, 멱등 문법, RLS·정책, answer_log·신고·학년도·010/011 마이그레이션, 확인 SQL), `12-2`(06 dry-run 실제 출력 5555·A+B 한 번에 주면 912 제외·B 912, validate·check_key·refresh 열, 07 퇴역·두 파일, 공개 SQL), `12-3`(버킷·경로 규칙·FIGURE_BASE_URL·LOCAL_MAP, 19_check_storage 를 가짜 Storage 서버로 실행: 1371 중 46 누락 탐지, 응답 코드 표), `12-4`(Space 설정·Dockerfile 줄별·Secret/Variable 표·Redirect URL·액자), `12-5`(deploy_hf.ps1 줄별·orphan 까닭·space/main 커밋 1개 152파일 vs main 50커밋 159파일, git diff 로 배포 확인, Logs 진단 줄 표, revert 되돌리기).
+- 함께 고친 곳(틀린 것 바로잡기): **비밀 키 검사 명령**이 키 이름 설명 28줄에 걸려 '아무것도 안 나와야 함'이 거짓 → 키 모양 검사 `git grep -n -E "sb_secret_[A-Za-z0-9_-]{30,}|eyJ…|hf_…"` 로 교체(저장소 0줄·긴 가짜 키는 잡힘, PowerShell 확인): 1권 01-3·12-5·15-6(표 밖으로). 1권 01-5 환경변수 표에 NEIS_SCHOOL·NEIS_KEY·ALLOWED_NETWORKS·TRUSTED_PROXY_HOPS 추가. 1권 TOC·01-4(001~011, 파일 수 app 22·scripts 32·tests 29), 2권 05-stats·08-1('SQL 10개', 1권 12-1 제목).
+- **앱 저장소 `DEPLOY.md` 는 고치지 않음(사용자 결정 필요)**: 0절 검사 명령(위와 같은 문제)·`Ran 76 tests`·3절 `git push space main`(지금은 deploy_hf.ps1)이 옛 내용.
+- 남은 '작성 예정': 13장 첫 쪽·13-1~13-3, 14장 전체(7쪽), 15장 첫 쪽·15-1~15-5 → 17쪽.
+
+### 12/11 — 1권 13장 완료 (이 저장소 코드 변경 없음)
+
+- **M** `pages/13-operations.md`: 운영의 한 해 표(매일·신고·매주·학기·방학·학년말), 운영 원칙 네 가지, 개인정보 자료 두 가지(신고 CSV·내보내기 zip), 2권 09-1~09-5 연결.
+- **M** `pages/13-1-report-triage.md`: 흐름도, `should_hide`(학생 2명·교사 1명·처리 중만 셈·하루 10건), `/admin/reports` 버튼·CSV 열(원본 번호로 로컬 찾기), `report_lookup.py`, 유형별 확인법·판정 4종, **12-08 실제 기록**(그림 8건=주소 공백·캐시, 원문자 2건=DB 뒤처짐, 보기 줄 바꿈=167문항 공통 → 화면 단계 `break_bogi`, CSV 에 source 없던 까닭=옛 배포, 신고 밖 결함 5개), 반영 명령(21·22 → A·B 따로 06 → 07 미리보기/`--apply` → Restart → 상태), 스킬의 '절대 하지 않는 것' 원문.
+- **M** `pages/13-2-year-rollover.md`: 일정표, 앱(`audited` 로 ①·② 확인, `same_site`)과 DB(`rollover_purge` 이름·학년도 재확인, 한 트랜잭션, 상담 메모 먼저 지우는 까닭)의 이중 확인, `rollover_targets`, EXPORTS 필수/선택, 익명 통계 SQL, 남는 것/지워지는 것(010 의 `remote_access` cascade 포함), 비밀 값 교체(+`secrets.token_urlsafe(32)` 명령), **가이드 뒤 생긴 학교별 설정**(`NEIS_SCHOOL`·`ALLOWED_NETWORKS`·점심 카드), 명단 미리보기 10분 토큰, 테스트 30개 실제 실행 OK(0.126초). 실제 전환은 아직(2027-02 예정)이라고 명시.
+- **M** `pages/13-3-checklist.md`: 세 층(Space·Supabase·데이터), `/healthz` 는 DB 를 보지 않음·와이파이 제한 예외, 시험 학생 계정 확인 순서, 잠드는 서비스 표(방학 중 Supabase 7일 일시 중지 주의), 로컬↔DB 대조(PowerShell 학년별 건수 실제 출력 h1 845·m1 2174·m2 2040·m3 1408 = 6467, 읽기 전용 SQL, 고친 문항 내용 대조), 매일·매주·매달·학기 점검표.
+- 함께 고친 곳: 1권 **`12-5` Logs 표에 `[접속 제한] 교사 외부 접속 허락을 조회하지 못해 막았어요.`·`[급식 실패]` 두 줄 추가**(앱이 찍는 줄인데 빠져 있었음).
+- 남은 '작성 예정': 14장 전체(7쪽), 15장 첫 쪽·15-1~15-5 → 13쪽.
 
 ### 12/11 — 학사 일정·와이파이 운영 상태 (코드 변경 없음)
 
@@ -274,7 +313,7 @@ math20261127/
 
 ## 7. 해결되지 않은 문제
 
-1. ~~자연어로 시작하기 입력상자가 입력되지 않음~~ → **해결됨** (커밋 c0d931b·53044ed: `intent_query` 에 `interactive=True`, `intent_query.submit(natural_start, …)` 연결, '찾아서 시작'은 입력칸 안 버튼). 12-09 코드로 확인.
+1. ~~자연어로 시작하기 입력상자가 입력되지 않음~~ → **해결됨** (실제 수정 851d6bd 12-07, 이후 모양 변경 커밋 c0d931b·53044ed: `intent_query` 에 `interactive=True`, `intent_query.submit(natural_start, …)` 연결, '찾아서 시작'은 입력칸 안 버튼). 12-09 코드로 확인.
 2. ~~`d:\math2026113-_pdf\PROJECT_STATUS.md]` 잘못된 파일~~ → **해결됨**(12-11): 12-03 요청 문구 10줄만 든 파일임을 확인, 사용자가 VS Code 탐색기에서 삭제.
 3. **운영 DB·배포가 로컬 보정본보다 뒤처짐** (12/08 신고로 드러남): 신고된 정답이 원본 `aihub_A.jsonl` 값이고, 산점도 그림이 화면에 안 나옴. 배포된 `/admin/reports.csv` 에 `source_ref` 열이 없어 앱도 예전 버전으로 보임. 확인 SQL·순서는 `data/review/report_triage_20261208.md`.
 4. 운영 확인이 필요한 항목(미확인): Storage `figures/aihub/b/` 그림 950장 업로드 여부, `db/007_mentoring.sql` 실행 여부(12/04 Codex 기록상 RLS 확인됨), A 세트 23차 보정분 `06 --refresh --with-solution` 반영 여부.
@@ -293,7 +332,18 @@ math20261127/
    - `engine.next_question` 의 `seen`(예전에 푼 문제 피하기)을 화면(`app/tutor.py` `current`)이 넘기지 않음 → 같은 단원을 다시 고르면 지난번 문제가 다시 나올 수 있음(12-10 1권 08-4 집필 중 확인). 또 `engine.py` 첫 주석의 '문항이 없는 난이도는 thin:<난이도>' 와 달리 `start_session` 은 min_pool(10) 미만인 난이도마다 thin 표시. 고칠지 사용자 결정 대기.
    - `reports.notify` 는 HTTP 상태만 보고 성공 판단 → Apps Script 는 TOKEN 이 틀려도 200 + 'forbidden' 을 돌려주므로 메일이 안 와도 `[알림 실패]` 가 안 찍힘(12-10 1권 09-5 집필 중 확인, 책에 확인 순서 안내). 고칠지 사용자 결정 대기.
    - `08_import_roster.py` 는 관리자 줄(name=admin)이 없으면 멈춤 → 학생 CSV 만 따로 올릴 때도 교사 CSV 를 함께 줘야 함(관리자 화면 업로드는 해당 없음, 12-10 1권 10-3 에 안내).
-   - 12-08 기록의 운영 M33 카드(하 6·중 4·상 1 = 11)와 지금 로컬 파일(A 2 + B 5 = 7)이 다름. 운영 DB 에 무엇이 더 있는지 미확인(DB 조회는 사용자).
+   - `17_ebsi_build_load.py` 는 해설 `visual_check='stale'` 을 보지 않고 모든 문항에 verified 를 붙임 → stale 이 남아도 적재 파일이 만들어짐(12-14 발견, 9문항은 재대조로 해소). 17 에서 stale 이면 멈추게 할지 사용자 결정 대기.
+   - **EBSi 원본 문항 이미지에 다음 쪽 머리글·쪽 번호가 붙음** (12-14 1권 14-5 집필 중 발견): `15_ebsi_figures.segment_bbox` 가 '단답형'·'확인 사항' 줄만 빼고, `is_page_number` 는 아래쪽 12% 숫자만 봄 → 고3 A4 선택과목 첫 쪽의 '제2교시 5지선다형'·'(확률과 통계)'·위쪽 쪽 번호가 둘째 조각으로 붙음. 두 조각 문항 73개(고3 22번 42·23번 30, 고2 2026_06 23번 1)의 둘째 조각은 모두 그 문항 내용이 아님. 그중 **31문항**(고3 22번 24·23번 7)은 그림 없는 B등급이라 학생 화면 '원본 문항'에 그대로 보임. 본문 텍스트는 정상. 고친다면: 머리글·위쪽 쪽 번호 제외 + 그 문항 글자가 없는 조각 버리기 → 이미지 재생성·Storage 재업로드(사용자). 사용자 결정 대기.
+   - **`app/images.py` 의 `LOCAL_MAP` 에 `ebsi/h1/` 만 있음** (12-14 확인): `FIGURE_BASE_URL` 없이 내 PC 에서 띄우면 고2·고3 EBSi 그림이 `[그림 실패] FileNotFoundError`. 운영(Storage)은 영향 없음. 고칠지 사용자 결정 대기.
+   - 15번을 다시 돌리면 고1 문항 전체 조각 15장이 저장본과 다름(위 경계 0.5~4pt 위로, 눈으로 보이는 차이 없음): 고1 그림을 만든 뒤 `segment_bbox` 에 '구간 위 24pt 글자' 규칙이 들어온 것으로 보임. 고2 는 1,321장 모두 같음. 저장본은 바꾸지 않음.
+   - **고3 해설 그림 11장 빠짐** (12-14 발견 → 같은 날 Claude 쪽 반영 완료): `13.header_bottom` A4 경계 115→85 뒤 18 미재실행으로 쪽 맨 위 해설 그래프 누락(7회차 9문항). 반영: 7회차 `data/ebsi/figures/<회차>/s*_fig*.png`·`_solution.jsonl` 교체(백업 `data/ebsi/_bak/solfig_hdr85_20261214_180457`, 2021_11·2023_11 제외), regress h1·h2·h3 바뀐 문항 0 → install(백업 `_bak/20261214_181342`) → 17 --grade 3(1260행, 바뀐 곳 = 해설 그림 경로 9 + h3 stale→verified 4). **U** `data/ebsi/load/ebsi_h3.jsonl`, 새 `data/ebsi/load/ebsi_h3_update_20261214.jsonl`(13행, dry-run 13/제외 0), 업로드용 `data/ebsi/_upload_20261214/ebsi/h3/`(15장: 새 11 + 2024_06 번호 밀린 4). **사용자 남은 일**: ① Storage `figures/ebsi/h3/<회차>/` 에 15장 업로드(2024_06_hs3 의 s20_fig3·4, s21_fig3·4 는 기존 파일 교체) ② `06 --file data\ebsi\load\ebsi_h3_update_20261214.jsonl --refresh --batch 50` ③ `19_check_storage.py --grade 3` → 정상 2046 기대 ④ 앱에서 2024_06 고3 20번 해설 그림 6장 확인.
+   - **고3 평가원 18회차(540문항) `intent` 비어 있음** (12-14 1권 14-6 집필 중 확인): `17.intent_of` 정규식이 `[출제의도]` 괄호 형식·'…한다.' 끝맺음만 찾음, 평가원 해설은 '출제의도 :'·'…있는가?'. 앱은 intent 열을 아직 쓰지 않아 화면 영향 없음. 고칠지 사용자 결정 대기. 또 `verify_note` 날짜가 코드에 '2026-12-01' 고정.
+   - EBSi 집계 표(`coverage_ebsi*.csv`, `coverage_all.csv`)는 초등 단원 추가(12-09) 전 것이라 다시 만들면 E01~E48 0행 48줄이 붙음(숫자 동일, 12-14 재실행 비교 후 원래대로 되돌림). `coverage_ebsi_h3.csv`·`coverage_all.csv` 끝에는 Excel 로 붙인 합계 행이 있음(20 은 unit_id 빈 줄을 건너뛰어 영향 없음). 초등은 `data/aihub_elementary/coverage_after.csv` 로 따로.
+   - `19_check_storage.py` 는 `FIGURE_BASE_URL` 에 `.rstrip("/")` 만 하고 `.strip()` 을 안 함(앱 `images._base_url` 은 `.strip().rstrip("/")`). 12-14 1권 15-1 집필 중 확인, 사용자 결정 대기.
+   - `06 --refresh` 는 `figure_path` 를 보내지 않음(`CONTENT_COLS` 에 없음) → `SUPABASE_EBSI_COLUMNS` 가 꺼진 DB 에서는 이미 있는 문항의 그림 경로를 고칠 수 없음. 운영은 on 이라 `figure_paths` 로 반영돼 지금 영향 없음. 12-14 1권 15-3 집필 중 확인, 코드 미변경.
+   - `07_retire_missing.py` 는 DB 에서 `status in (draft, review)` 만 읽음 → `published` 로 바꾼 AI Hub 문항은 파일에서 빠져도 퇴역 안 됨. 지금은 `STUDENT_POOL=draft` 운영이라 영향 없음. 12-14 1권 15-5 집필 중 확인, 코드 미변경.
+   - `18_ebsi_solution_figures.py` 는 실행 때 회차 폴더의 `s*_fig*.png` 를 모두 지움 → 2021_11_hs3·2023_11_hs3 의 손으로 자른 해설 그림(`tools/review/oldfig.py`)이 지워질 수 있음. 18 을 저장소 폴더에 다시 돌리지 말 것(다른 폴더에 만들어 비교).
+   - ~~12-08 기록의 운영 M33 카드(하 6·중 4·상 1 = 11)와 지금 로컬 파일(A 2 + B 5 = 7)이 다름~~ → **해결됨(12-14 확인)**: EBSi 고1 M33 4문항(2021_03 12·2022_03 15·2023_03 5·2026_03 10, 중 3·상 1)을 빼고 셌던 것. A 2 + B 5 + EBSi 4 = 하 6·중 4·상 1 = 11 로 운영과 같음. 12-14 사용자가 학생 로그인 화면에서 M33 하 6·중 4·상 1 카드 확인(숨김 0).
 
 ## 8. 앞으로 할 일·계획
 
@@ -311,14 +361,14 @@ math20261127/
 - Space 변수 이름(값은 Space 설정에만 있음, 여기 기록하지 않음):
   Secret `SUPABASE_SERVICE_KEY`, `APP_SECRET` / Variable `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `BASE_URL`, `STUDENT_POOL`, `FIGURE_BASE_URL`.
   선택(12-10): `ALLOWED_NETWORKS`(학교 공인 IP, 비우면 와이파이 제한 꺼짐), `TRUSTED_PROXY_HOPS`(기본 1).
-  선택(12-11): Variable `MEAL_SCHOOL`(시도교육청코드:학교코드, 비우면 점심 카드 끔), Secret `NEIS_KEY`(나이스 인증키, 없어도 됨).
+  선택(12-11): Variable `NEIS_SCHOOL`(시도교육청코드:학교코드, 점심 카드·학사일정 불러오기 공통. 옛 이름 `MEAL_SCHOOL` 은 NEIS_SCHOOL 이 없을 때만 읽음, 운영에서는 삭제함), Secret `NEIS_KEY`(나이스 인증키; 학사일정은 키가 없으면 5건만 옴).
   그 밖에 코드가 읽는 이름: `SUPABASE_EBSI_COLUMNS`, `CONCURRENCY`, `LOCAL_QUESTIONS`, `TEACHER_PASSWORD`(개발용), `HOST`, `PORT`.
 - DB 변경·Storage 업로드·git push 는 **사용자가 직접**(작업 원칙). 로컬 개발 실행: `python -m app.main` (로그인 없는 교사 시험 모드).
 - DB 반영 순서 예: `python scripts\06_load_supabase.py --file <적재 파일> --dry-run` 확인 → `--dry-run` 빼고 실행 → Space Restart.
 
 ## 10. 다음 작업에서 가장 먼저 할 일
 
-⏰ **2026-12-14(월) 학교에서 와이파이 테스트 (사용자)** — 12-11 에서 미룸. 그때까지 `ALLOWED_NETWORKS` 없음 = 제한 꺼짐(어디서나 사용). 확인: Space 변수에 `ALLOWED_NETWORKS` 없음 · Logs 에 `[접속 제한] 켜짐` 없음 · `/admin/network` 꺼짐 안내. 문제 생기면 `ALLOWED_NETWORKS` 삭제 → Restart 로 되돌림. ① 휴대폰 모바일 데이터 끄고 학교 와이파이 → `https://ipinfo.io/json` 의 `ip`·`org` 확인(12-10 에 본 주소는 이동통신 대역이라 학교 IP 아님) ② (아직이면) Supabase 010 실행 → 커밋 → `deploy_hf.ps1` ③ Space **Secret** `ALLOWED_NETWORKS` → Restart ④ 학교 와이파이에서 관리자 `/admin/network` '학교 안' 확인(아니면 `TRUSTED_PROXY_HOPS`) ⑤ LTE 휴대폰 학생 계정이 막히는지 확인.
+⏰ **2026-12-14(월) 학교에서 와이파이 테스트 (사용자)** — ①은 12-14 완료(학교 와이파이 공인 IP 확인, 경북교육청 대역; 값은 여기 적지 않음). 남은 것: 교무실 PC IP 와 비교 → ③ Secret → ④ → ⑤. 12-11 에서 미룸. 그때까지 `ALLOWED_NETWORKS` 없음 = 제한 꺼짐(어디서나 사용). 확인: Space 변수에 `ALLOWED_NETWORKS` 없음 · Logs 에 `[접속 제한] 켜짐` 없음 · `/admin/network` 꺼짐 안내. 문제 생기면 `ALLOWED_NETWORKS` 삭제 → Restart 로 되돌림. ① 휴대폰 모바일 데이터 끄고 학교 와이파이 → `https://ipinfo.io/json` 의 `ip`·`org` 확인(12-10 에 본 주소는 이동통신 대역이라 학교 IP 아님) ② (아직이면) Supabase 010 실행 → 커밋 → `deploy_hf.ps1` ③ Space **Secret** `ALLOWED_NETWORKS` → Restart ④ 학교 와이파이에서 관리자 `/admin/network` '학교 안' 확인(아니면 `TRUSTED_PROXY_HOPS`) ⑤ LTE 휴대폰 학생 계정이 막히는지 확인.
 
 0. **12/08 신고 처리 마무리 상태** (12-08 저녁 기준)
    - 끝남: 06 적재, 07 미리보기(퇴역 0), 단원 카드 규칙 배포, 숨김 2개(013134·013156) 다시 공개 → M33 카드 하 6·중 4·상 1 복구.
@@ -326,7 +376,7 @@ math20261127/
    - 사용자: `/admin/reports` 에서 11건 상태를 수정 완료로(그림 신고는 그림 표시 확인 뒤).
    - 신고 목록 '끝난 신고 숨김'은 사용자가 보류(12-09, 필요할 때 다시 요청).
 1. **초등 3~6학년 DB 반영 (사용자)** — Claude 쪽 완료(12-09). ① SQL Editor 에서 `db/002_seed_units.sql` 실행(제약 변경+단원 125) ② Storage figures 버킷 `aihub/b/` 에 `data/aihub_normalized/figures/e3~e6_*.png` 업로드 ③ 06 으로 `data/aihub_elementary/elementary_A_fixed.jsonl`, `elementary_B_sel.jsonl` 적재(--dry-run 먼저) ④ 커밋·deploy_hf.ps1·Space 재시작 ⑤ 학생 계정으로 초등 영역 확인. 이후 07 은 초등 파일도 함께 주거나(정리할 때), A·B 만 줘도 초등은 건드리지 않음.
-2. **나이스 학사일정 반영 (사용자)**: (862270e 커밋·배포, 011 실행, NEIS_SCHOOL 추가·MEAL_SCHOOL 삭제 완료 12-11) 규칙 변경 eaac015 커밋·배포 완료. 남은 것: `/admin/calendar` 나이스 미리보기 확인(기말고사(1,2)가 시험인지) → 저장 → 학생 달력·점심 카드 확인. 일부 학년 시험은 시험으로 결정됨(12-11). 1권 15-8·2권 10-9·평가 문서 4종은 완료(12-11), 학교에서 ○○ 빈칸 채워 쓰기.
-3. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~10장 완료 → 다음: 1권 남은 '작성 예정' 쪽 채우기(06·08·09·10장 12-10 완료, 다음 11장부터 순서대로) → 압축파일로 1·2권 100% 시험 → (사용자) push·위키독스. 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
+2. **나이스 학사일정 반영 (사용자)**: (862270e 커밋·배포, 011 실행, NEIS_SCHOOL 추가·MEAL_SCHOOL 삭제 완료 12-11) 규칙 변경 eaac015 커밋·배포 완료. 남은 것: `/admin/calendar` 나이스 미리보기 확인(기말고사(1,2)가 시험인지) → 저장 → 학생 달력·점심 카드 확인. 일부 학년 시험은 시험으로 결정됨(12-11). 1권 15-8·2권 10-9·평가 문서 4종은 완료(12-11), 학교에서 ○○ 빈칸 채워 쓰기. 데이터 부록 1권 15-9·2권 10-10 도 완료(12-11).
+3. 위키독스 책 본문 작성(초등 추가 작업 기록을 07장에). 교재 2권(`D:\math20261127_wikidocs_handon`)은 01~10장 완료 → 다음: 1권 남은 '작성 예정' 쪽 채우기(06·08·09·10장 12-10 완료, 11·12·13장 12-11 완료, 14장 7쪽·15 첫 쪽·15-1~15-5 12-14 완료 → 1권 본문 완성) → 압축파일로 1·2권 100% 시험 → (사용자) push·위키독스. 1권·2권 커밋·push 는 두 권이 모두 완성된 뒤 사용자가 함(12-10 사용자).
 4. 7-4 의 운영 확인 항목 점검.
 5. **학사 일정·와이파이 제한 운영 반영 (사용자)** — 5절 12/10 저녁의 '운영 반영' ①~④. HF 앞 프록시 수는 미확인이라, 학교에서 `/admin/network` 의 프록시 경로를 보고 `TRUSTED_PROXY_HOPS` 를 맞출 것.
