@@ -233,7 +233,7 @@ def refuse_on_production() -> None:
     found = [k for k in PRODUCTION_KEYS if os.environ.get(k, "").strip()]
     if found:
         raise SystemExit("[중단] 운영 설정(" + ", ".join(found) + ")이 있는 서버에서는 체험 모드(DEMO=on)를 켤 수 없습니다. "
-                         "운영 서버라면 DEMO 변수를 지우세요. 체험용이라면 Supabase 변수가 없는 PowerShell 창이나 별도 Space 에서 실행하세요.")
+                         "운영 서버라면 DEMO 변수를 지우세요. 체험용이라면 Supabase 변수가 없는 PowerShell 창에서 실행하세요.")
 
 
 def setup() -> auth.Config:

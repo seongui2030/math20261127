@@ -296,6 +296,15 @@ class DemoSafetyTest(unittest.TestCase):
     def test_allows_when_no_keys(self):
         demo.refuse_on_production()          # 예외 없음
 
+    def test_refusal_message_points_to_local_window_only(self):
+        """체험은 내 PC 에서만 한다(체험 Space 는 만들지 않음, 12-15 결정) -> 안내에 'Space' 를 권하지 않는다."""
+        os.environ["SUPABASE_URL"] = "x"
+        with self.assertRaises(SystemExit) as cm:
+            demo.refuse_on_production()
+        msg = str(cm.exception)
+        self.assertIn("Supabase 변수가 없는 PowerShell 창에서 실행하세요", msg)
+        self.assertNotIn("Space", msg)
+
     def test_setup_lets_students_see_practice_questions(self):
         # 예시 문항은 모두 draft 라서, 체험 모드 학생 화면이 비지 않게 STUDENT_POOL=draft 를 기본으로 (12-09 캡처 중 발견)
         with tempfile.TemporaryDirectory() as t:
