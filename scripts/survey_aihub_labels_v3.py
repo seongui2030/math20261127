@@ -310,15 +310,14 @@ def load_all_units(path: Path) -> list[tuple[str, str, str]]:
     """curriculum_units.yaml 에서 (unit_id, name, level) 목록. PyYAML 없이 정규식으로 읽습니다.
 
     id 는 U01~U42(고등), M01~M35(중학교). level 줄이 없으면 id 첫 글자로 정합니다 (U=high, M=middle).
+    초등(E01~E48)은 이 조사 도구의 범위 밖이라 건너뜁니다. id 와 바로 다음 name 줄을 한 단원씩 짝지어 읽으므로
+    초등 단원이 섞여 있어도 이름이 밀리지 않습니다.
     """
     if not path.exists():
         return []
     text = path.read_text(encoding="utf-8")
-    ids = re.findall(r"^\s*-\s*id:\s*([UM]\d+)", text, re.M)
-    names = re.findall(r'^\s*name:\s*"([^"]+)"', text, re.M)
-    if not ids or len(ids) != len(names):
-        return []
-    return [(i, n, "middle" if i.startswith("M") else "high") for i, n in zip(ids, names)]
+    pairs = re.findall(r'^\s*-\s*id:\s*([UME]\d+)[ \t]*(?:#[^\n]*)?\n\s*name:\s*"([^"]+)"', text, re.M)
+    return [(i, n, "middle" if i.startswith("M") else "high") for i, n in pairs if not i.startswith("E")]
 
 
 def main() -> None:

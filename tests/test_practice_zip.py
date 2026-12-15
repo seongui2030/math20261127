@@ -110,6 +110,26 @@ class BuildTest(unittest.TestCase):
         self.assertIn("SUPABASE_URL", self.zf.read(f"{NAME}/.env.example").decode("utf-8"))
         self.assertNotIn("=sb_", self.zf.read(f"{NAME}/.env.example").decode("utf-8"))
 
+    def test_readme_starts_with_space_header(self):
+        # 압축 폴더에서 deploy_hf.ps1 로 배포하면 이 README 가 Space 의 README 가 된다 → Space 설정 머리말 필수 (1권 12-4)
+        readme = self.zf.read(f"{NAME}/README.md").decode("utf-8")
+        self.assertTrue(readme.startswith(PZ.space_header()), readme[:80])
+        self.assertEqual(readme.count(PZ.space_header()), 1)
+
+
+class SpaceHeaderTest(unittest.TestCase):
+    def test_header_comes_from_repo_readme(self):
+        h = PZ.space_header()
+        self.assertTrue(h.startswith("---\n") and h.endswith("---\n"), h)
+        self.assertIn("sdk: docker", h)
+        self.assertIn("app_port: 7860", h)
+        self.assertTrue((ROOT / "README.md").read_text(encoding="utf-8").startswith(h))
+
+    def test_with_space_header_adds_once(self):
+        once = PZ.with_space_header("# 제목\n")
+        self.assertEqual(once, PZ.space_header() + "\n# 제목\n")
+        self.assertEqual(PZ.with_space_header(once), once)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -167,6 +167,8 @@ class DemoDB:
                     old.update({k: v for k, v in r.items() if k not in ("id", "created_at")})
                     out.append(old)
                     continue
+            if name == "allowed_users":
+                r.setdefault("active", True)                 # db/003 의 default true (새 행에만; merge 는 위에서 보낸 열만 갱신)
             key = UNIQUE.get(name)
             if key and any(all(_s(x.get(k)) == _s(r.get(k)) for k in key) for x in table):
                 return 409, {"message": "duplicate key"}

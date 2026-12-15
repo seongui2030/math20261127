@@ -85,6 +85,21 @@ class DemoDBTest(unittest.TestCase):
         db("PATCH", CFG.supabase_url + "/rest/v1/allowed_users?email=eq.s1%40demo.invalid", {}, {"active": False})
         self.assertFalse(next(r for r in db.tables["allowed_users"] if r["email"] == "s1@demo.invalid")["active"])
 
+    def test_new_roster_row_is_active_like_db_default(self):
+        # db/003: active boolean not null default true -> 학년도 전환 ④ 로 올린 전입생이 담임 화면에 보여야 함(09-3 실습 3)
+        db = small_db()
+        s = Store(CFG, db)
+        row = {"email": "new@demo.invalid", "name": "전입생", "role": "student", "school_year": 2026,
+               "grade": 1, "class_no": 1, "student_no": 26, "subject": None}
+        self.assertTrue(s.upsert_roster([row]))
+        studs = s.students_of(["1-1"])
+        self.assertIn("pending:new@demo.invalid", [x["id"] for x in studs])
+        # 이미 있는 행을 다시 올릴 때는(merge) active 를 바꾸지 않음 - DB 도 보낸 열만 갱신
+        db("PATCH", CFG.supabase_url + "/rest/v1/allowed_users?email=eq.new%40demo.invalid", {}, {"active": False})
+        self.assertTrue(s.upsert_roster([dict(row, student_no=27)]))
+        new = next(r for r in db.tables["allowed_users"] if r["email"] == "new@demo.invalid")
+        self.assertEqual((new["active"], new["student_no"]), (False, 27))
+
     def test_duplicate_report_same_day_is_409(self):
         db = small_db()
         url = CFG.supabase_url + "/rest/v1/question_issue_reports"

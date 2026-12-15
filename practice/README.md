@@ -35,6 +35,7 @@ cd D:\연수\math-ai-tutor-2022
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1                 # 오류가 나면: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 pip install pillow pdfplumber
 python -m unittest discover -s tests          # 마지막 줄이 OK 면 준비 끝
@@ -64,8 +65,9 @@ Expand-Archive "$env:USERPROFILE\Downloads\math-ai-tutor-2022.zip" -DestinationP
 cd D:\연수\math-ai-tutor-2022
 python -m venv .venv                                       # 이 실습 전용 패키지 상자 (01-3)
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-python -m unittest discover -s tests                       # 마지막 줄: Ran 376 tests ... OK
+python -m unittest discover -s tests                       # 마지막 줄: Ran 473 tests ... OK
 powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 ```
 

@@ -31,7 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 INCLUDE_PREFIX = ("app/", "scripts/", "db/", "configs/", "tests/", "assets/", ".claude/skills/")
 INCLUDE_EXACT = {".gitignore", ".dockerignore", "Dockerfile", "requirements.txt", "AGENTS.md",
                  "tools/review/aihub_ov_all.py", "tools/review/report_lookup.py"}
-AUTHOR_ONLY = {"scripts/make_practice_zip.py", "tests/test_practice_zip.py"}
+AUTHOR_ONLY = {"scripts/make_practice_zip.py", "tests/test_practice_zip.py",
+               "scripts/make_book1_zip.py", "tests/test_book1_zip.py"}
+# 1권 16장(운영 비서·새 회차 추가) 전용: 쓰는 tools/review 모듈이 2권 압축에는 없으므로 1권 압축에만 넣는다
+BOOK1_ONLY_PREFIX = (".claude/skills/ops/", ".claude/skills/ebsi-add/")
+BOOK1_ONLY = {"tests/test_ops_state.py", "tests/test_ebsi_add_check.py", "tests/test_survey_labels.py"}
 OVERLAY = ROOT / "practice"
 TEXT_EXT = (".py", ".md", ".txt", ".sql", ".yaml", ".yml", ".csv", ".json", ".jsonl", ".ps1", ".gs", ".html",
             ".example", ".toml", ".cfg", ".ini")
@@ -52,7 +56,7 @@ def select(files: list[str]) -> list[str]:
     out = []
     for f in files:
         f = f.replace("\\", "/")
-        if f in AUTHOR_ONLY:
+        if f in AUTHOR_ONLY or f in BOOK1_ONLY or f.startswith(BOOK1_ONLY_PREFIX):
             continue
         if f in INCLUDE_EXACT or f.startswith(INCLUDE_PREFIX):
             out.append(f)
@@ -118,6 +122,23 @@ def _practice_data(tmp: Path) -> Path:
     return out
 
 
+def space_header() -> str:
+    """저장소 README.md 맨 위의 Hugging Face Space 설정 머리말('---' 부터 '---' 까지, 줄바꿈 포함).
+    압축 폴더에서 deploy_hf.ps1 로 배포하면 압축의 README 가 Space 의 README 가 되므로, 같은 머리말을 붙여야
+    Space 가 sdk: docker·app_port 를 읽는다 (1권 12-4 1-1). 원본은 저장소 README 하나뿐."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    m = re.match(r"---\n.*?\n---\n", text, re.S)
+    if not m:
+        raise SystemExit("저장소 README.md 맨 위에 Space 설정 머리말(---)이 없습니다.")
+    return m.group(0)
+
+
+def with_space_header(text: str) -> str:
+    """README 글 앞에 Space 머리말을 한 번만 붙인다."""
+    h = space_header()
+    return text if text.startswith(h) else h + "\n" + text
+
+
 def build(name: str, out_dir: Path) -> Path:
     files = _git("ls-files", "--cached", "--others", "--exclude-standard", "-z")
     listing = [f for f in files.split("\0") if f] if files else []
@@ -136,6 +157,7 @@ def build(name: str, out_dir: Path) -> Path:
     for p in sorted(OVERLAY.rglob("*")):
         if p.is_file():
             members[p.relative_to(OVERLAY).as_posix()] = p.read_bytes()
+    members["README.md"] = with_space_header(members["README.md"].decode("utf-8")).encode("utf-8")
     with tempfile.TemporaryDirectory() as t:
         pd = _practice_data(Path(t))
         for p in sorted(pd.rglob("*")):
