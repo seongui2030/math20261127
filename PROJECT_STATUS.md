@@ -74,6 +74,12 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/15 밤 — 1권 `/book-slides` 스킬 + 생성기 상대 경로 (앱 코드 변경 없음, 사용자 승인, 테스트 먼저, 커밋 전)
+- 사용자 승인("그래줄래"): 에이전트 대신 스킬. **A** 1권 `.claude/skills/book-slides/SKILL.md` (숫자는 pages 에서만 → 만들기 → validate·비밀 값 검사 → PowerPoint 렌더로 모든 장 확인 → slides/ 에 두기 → 사용자 커밋).
+- **M** `slides/src/common.js`: `D:\` 절대 경로 → 파일 자리 기준(`BOOK1`, 옆 폴더 2권 또는 `BOOK2_DIR`), `loadApplyTheme()`(PPTX_SKILL·NODE_PATH 없으면 한글 안내), `outPath()`(+`SLIDES_OUT` 시험 폴더). **M** deck1·deck2 가 각 책 slides/ 에 바로 씀. **A** `package.json`(pptxgenjs 4.0.1)·`render.ps1`(PowerPoint COM → PNG, UTF-8 BOM)·`sheet.py`(네 장씩 묶기). **M** `.gitignore`(node_modules·package-lock·`~$*`).
+- 테스트 먼저: **A** `tests/test_slides_src.py` 5개 — 빨강(절대 경로) 확인 뒤 고쳐 초록. 1권 전체 `Ran 30 tests OK`, check_publish "올려도 됨"(경고 1: 10-3 예시 메일, 전부터 있던 것).
+- 다시 만든 두 PPT 의 글자(slide_text)가 처음 만든 것과 같음, validate 통과.
+
 ### 12/15 밤 — 1·2권 교사 연수 PowerPoint (앱 코드 변경 없음, 커밋 전)
 - 사용자 요청: "powerpoint 파일 직접, 교사연수, 책마다 따로". Gamma 대신 pptxgenjs 로 직접 만들고 PowerPoint 로 그림을 뽑아 모든 장을 눈으로 확인, validate 통과.
 - **A** 1권 `slides/math-biseo-book1-workshop.pptx` (25장: 여는 말 / 데이터 03~07 / 앱 08~12 / 운영과 확장 13~16 / 맺음), **A** `slides/src/common.js`·`deck1.js`·`deck2.js` (생성기, 그림 경로는 D:\ 절대 경로).
