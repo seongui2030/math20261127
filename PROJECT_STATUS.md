@@ -74,6 +74,11 @@ math20261127/
 
 ## 5. 최근 수정한 파일
 
+### 12/16 — 전자책 판매 준비: `/ebook-release` 스킬 (앱 코드 변경 없음, 커밋 전)
+- 위키독스 메일: 1·2권 전자책 출판 가능, 초본 v1(1권 12-15 21:29·2권 21:43) 발송. "전자책 개정 → 재발송(3회까지) → PDF 확인" 을 반복해 완성 → 메일로 알리면 가격·ISBN 정하고 판매. 표지는 A4 PDF·JPG·PNG.
+- **A** 1·2권 `.claude/skills/ebook-release/SKILL.md`(같은 내용): 상황 보기(`D:\ebook\status.md`) → 사용자가 7-Zip 으로 풀기 → pypdf·pdfplumber 글자 검사 → Read 로 모든 쪽 보기 → 고칠 곳 목록(책에서 고침/변환 한계/그대로 둠) → /book-publish 로 올리기 → 사용자 동기화·개정·재발송 → A4 표지(make_cover 수정은 승인·테스트 먼저) → 판매 요청 메일 초안. 비밀번호는 어디에도 적지 않음, 초본 PDF 는 저장소 밖. 두 저장소 check_publish "올려도 됨".
+- **A** `D:\ebook\status.md`(저장소 밖 진행표). 사용자 12-16 재발송 요청, PDF 도착 대기.
+
 ### 12/15 밤 — 1권 `/book-slides` 스킬 + 생성기 상대 경로 (앱 코드 변경 없음, 사용자 승인, 테스트 먼저, 커밋 전)
 - 사용자 승인("그래줄래"): 에이전트 대신 스킬. **A** 1권 `.claude/skills/book-slides/SKILL.md` (숫자는 pages 에서만 → 만들기 → validate·비밀 값 검사 → PowerPoint 렌더로 모든 장 확인 → slides/ 에 두기 → 사용자 커밋).
 - **M** `slides/src/common.js`: `D:\` 절대 경로 → 파일 자리 기준(`BOOK1`, 옆 폴더 2권 또는 `BOOK2_DIR`), `loadApplyTheme()`(PPTX_SKILL·NODE_PATH 없으면 한글 안내), `outPath()`(+`SLIDES_OUT` 시험 폴더). **M** deck1·deck2 가 각 책 slides/ 에 바로 씀. **A** `package.json`(pptxgenjs 4.0.1)·`render.ps1`(PowerPoint COM → PNG, UTF-8 BOM)·`sheet.py`(네 장씩 묶기). **M** `.gitignore`(node_modules·package-lock·`~$*`).
