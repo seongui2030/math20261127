@@ -1270,7 +1270,9 @@ def routes(cfg: auth.Config, store: Store | None = None, on_mentor_change=None, 
                 '<div class="card scroll"><h2>학급별 참여</h2><table><tr><th>학급</th><th>학생 수</th><th>오늘 푼 학생</th><th>7일 내 참여</th></tr>' +
                 ("".join(cls_rows) or '<tr><td colspan="4">학급이 없어요</td></tr>') + "</table></div>"
                 '<div class="card"><h2>명단 관리</h2>' + flt +
-                '<p class="muted">역할을 바꾸면 그 사람이 <b>다시 로그인할 때</b> 적용돼요. 비활성으로 두면 새로 가입할 수 없어요(이미 가입한 사람은 로그인 가능). '
+                '<p class="muted">역할을 바꾸면 그 사람이 <b>다시 로그인할 때</b> 적용돼요. 비활성으로 두면 새로 가입할 수 없고, 이미 가입한 사람도 <b>다음 로그인부터</b> 들어올 수 없어요'
+                f'(지금 로그인해 있는 화면은 로그인 유지 시간 동안, 최대 {auth.SESSION_TTL // 3600}시간 더 열려 있어요). 담임 화면 학생 목록·학급 통계에서도 빠지고, '
+                '지난 풀이 기록은 학년도 전환 때까지 남아요(자퇴·전출·휴학은 비활성, 복학은 다시 활성). '
                 "표시는 최대 200명.</p>"
                 '<div class="scroll"><table><tr><th>이름</th><th>이메일</th><th>역할</th><th>학년-반-번</th><th>상태</th><th>관리</th></tr>' +
                 "".join(trs) + "</table></div></div>")

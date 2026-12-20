@@ -282,6 +282,14 @@ class TestDashboards(unittest.TestCase):
         r = run(call(self.app, "/admin/user", "POST", self.adm, {"email": "a@x", "action": "deactivate"}))
         self.assertEqual(self.store.active_set, [("a@x", False)])
 
+    def test_admin_roster_note_matches_login_check(self):
+        # 로그인할 때마다 명단(active=true)을 확인하므로(app.auth.login_user) 비활성이면 이미 가입한 사람도 다음 로그인부터 막힌다.
+        # 이미 로그인한 화면은 로그인 유지 시간(SESSION_TTL) 동안 그대로다.
+        text = run(call(self.app, "/admin", cookies=self.adm))["text"]
+        self.assertNotIn("이미 가입한 사람은 로그인 가능", text)
+        self.assertIn("다음 로그인부터", text)
+        self.assertIn("최대 12시간", text)
+
     def test_admin_cannot_change_self_or_bad_action(self):
         r = run(call(self.app, "/admin/user", "POST", self.adm, {"email": "seongui2030@gmail.com", "action": "role_student"}))
         self.assertIn("self", r["loc"])
