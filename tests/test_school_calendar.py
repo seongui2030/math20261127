@@ -217,6 +217,39 @@ class PageTest(unittest.TestCase):
         r = self.upload(HEAD + "2026-10-09,,휴일,한글날\n", headers={"origin": "https://evil.example"})
         self.assertEqual(r.status_code, 403)
 
+    def test_download_csv_admin_only(self):
+        self.c.cookies.clear()
+        r = self.c.get("/admin/calendar.csv", follow_redirects=False)
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/login"))
+        for e in ("t%40d.invalid", "s%40d.invalid"):
+            self.login(e)
+            self.assertEqual(self.c.get("/admin/calendar.csv").status_code, 403)
+
+    def test_download_csv_is_upload_format_and_round_trips(self):
+        self.db.tables["calendar_exceptions"] += [
+            {"exception_date": d, "title": "새 학기 준비기간", "kind": "vacation"} for d in ("2027-02-22", "2027-02-23", "2027-02-24")] + [
+            {"exception_date": "2026-10-09", "title": "한글날", "kind": "holiday"},
+            {"exception_date": "2026-11-12", "title": "학교 축제, 2학년", "kind": "info"}]
+        self.login("ad%40d.invalid")
+        r = self.c.get("/admin/calendar.csv")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.headers["content-type"].startswith("text/csv"))
+        self.assertIn("attachment", r.headers["content-disposition"])
+        self.assertTrue(r.content.startswith("\ufeff".encode("utf-8")))        # 엑셀에서 한글이 깨지지 않게
+        lines = r.content.decode("utf-8-sig").splitlines()
+        self.assertEqual(lines[0], "시작일,종료일,구분,이름")
+        self.assertIn("2027-02-22,2027-02-24,방학,새 학기 준비기간", lines)    # 이어진 날은 한 줄
+        self.assertIn('2026-11-12,2026-11-12,표시만,"학교 축제, 2학년"', lines)
+        # 내려받은 파일을 그대로 다시 올리면 같은 일정이 된다
+        rows, problems = SC.parse_calendar(r.content.decode("utf-8-sig"))
+        self.assertEqual(problems, [])
+        key = lambda x: (x["exception_date"], x["kind"], x["title"])
+        self.assertEqual(sorted(map(key, rows)), sorted(map(key, self.db.tables["calendar_exceptions"])))
+
+    def test_page_has_download_link(self):
+        self.login("ad%40d.invalid")
+        self.assertIn('href="/admin/calendar.csv"', self.c.get("/admin/calendar").text)
+
     def test_stats_page_shows_no_app_days(self):
         self.login("ad%40d.invalid")
         m = date.today().replace(day=1)

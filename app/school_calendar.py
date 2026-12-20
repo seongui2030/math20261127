@@ -10,6 +10,10 @@
 
 순서: 파일 올리기 -> 미리보기(저장 안 함) -> '이대로 저장'. 파일은 서버에 저장하지 않고 미리보기 표만 메모리에 10분 둡니다.
 
+[지금 일정 CSV 내려받기] (/admin/calendar.csv, 12-20): 저장된 일정을 올리기와 같은 형식(시작일,종료일,구분,이름)으로 내려받는다.
+이어진 날은 한 줄로 묶고, 엑셀에서 한글이 깨지지 않게 BOM 을 붙인다. 고친 뒤 '기존 일정을 모두 지우고 이 파일로 바꾸기'로
+다시 올리면 옮겨진 일정(예: 새 학기 준비기간)의 예전 날짜까지 정리된다. 학사 일정만 담고 개인정보는 없다.
+
 [나이스에서 불러오기] (app/neis_schedule.py, 12-11): 학교 코드(NEIS_SCHOOL)와 인증키(NEIS_KEY)로 한 학년도 일정을 받아
 같은 미리보기 -> 저장 흐름으로 넣습니다. 미리보기에 저장된 일정과의 차이(새로 생김·바뀜·없어짐)를 보여 줍니다.
 수업하는 날의 행사와 일부 학년 일정(시험 제외)은 'info'(표시만, db/011): 달력에 이름만 보이고 앱 사용일 계산에서는 빼지 않습니다.
@@ -27,7 +31,7 @@ from datetime import date, timedelta
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, Response
 
 from app import auth
 from app import neis_schedule as NS
@@ -174,6 +178,16 @@ def off_days(rows: list[dict]) -> set[str]:
     return {r["exception_date"] for r in rows if r.get("kind") != DISPLAY_ONLY}
 
 
+def to_csv(rows: list[dict]) -> str:
+    """저장된 일정 -> 올리기와 같은 형식의 CSV 글(BOM 포함). 이어진 날은 한 줄, 구분은 한글(시험·방학·휴일·행사·표시만)."""
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\r\n")
+    w.writerow(["시작일", "종료일", "구분", "이름"])
+    for r in ranges(rows):
+        w.writerow([r["start"], r["end"], KIND_KO.get(r["kind"], r["kind"]), r["title"]])
+    return "\ufeff" + buf.getvalue()
+
+
 def summary_text(counts: dict[str, int]) -> str:
     """{'exam': 4, 'holiday': 1} -> '시험 4일 · 휴일 1일'"""
     return " · ".join(f"{KIND_KO[k]} {counts[k]}일" for k in KIND_KO if counts.get(k))
@@ -270,7 +284,10 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
                 "(중간고사·기말고사·여름방학·대체공휴일·재량휴업일처럼 적어도 돼요. 표시만 = 수업하는 날의 일정, 달력에 이름만) · 엑셀에서 저장한 CSV(CP949)도 돼요.</p>"
                 '<pre>시작일,종료일,구분,이름\n2026-04-27,2026-04-30,시험,1학기 중간고사\n2026-05-25,,휴일,대체공휴일\n'
                 "2026-07-20,2026-08-16,방학,여름방학</pre>" + extra + "</div>" + neis_card() +
-                '<div class="card"><h2>지금 저장된 일정 (' + str(len(rows)) + "일)</h2>" + range_table(rows) + "</div>")
+                '<div class="card"><h2>지금 저장된 일정 (' + str(len(rows)) + "일)</h2>" +
+                ('<p><a href="/admin/calendar.csv">📥 지금 일정 CSV 내려받기</a> <span class="muted">(올리기와 같은 형식 · '
+                 "엑셀에서 고친 뒤 '기존 일정을 모두 지우고 이 파일로 바꾸기'로 다시 올리면 옮겨진 날짜까지 정리돼요)</span></p>"
+                 if rows else "") + range_table(rows) + "</div>")
         flash = request.query_params.get("msg")
         if flash in MSG:
             body = '<div class="msg">' + MSG[flash] + "</div>" + body
@@ -279,6 +296,17 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
     def page_get(request: Request):
         user, denied = admin_of(request)
         return denied or page(request, user)
+
+    def download(request: Request):
+        user, denied = admin_of(request)
+        if denied:
+            return denied
+        try:
+            rows = store.calendar_rows()
+        except StoreError:
+            return layout("학사 일정", user, '<div class="card"><h1>앗!</h1><p>일정을 불러오지 못했어요. 잠시 뒤 다시 해 주세요.</p></div>', 503)
+        return Response(to_csv(rows), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="school_calendar_{today_kst():%Y%m%d}.csv"'})
 
     async def upload(request: Request):
         user, denied = post_guard(request)
@@ -391,5 +419,6 @@ def routes(cfg: auth.Config, store) -> list[tuple[str, object, list[str]]]:
                '<p class="muted">10분 안에 눌러 주세요. 표시만 일정을 처음 저장할 때는 Supabase 에서 <code>db/011_calendar_info.sql</code> 을 먼저 실행해야 해요.</p></div>')
         return page(request, user, out)
 
-    return [("/admin/calendar", page_get, ["GET"]), ("/admin/calendar/upload", upload, ["POST"]),
+    return [("/admin/calendar", page_get, ["GET"]), ("/admin/calendar.csv", download, ["GET"]),
+            ("/admin/calendar/upload", upload, ["POST"]),
             ("/admin/calendar/apply", apply, ["POST"]), ("/admin/calendar/neis", neis, ["POST"])]
